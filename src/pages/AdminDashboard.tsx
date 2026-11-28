@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import { cleanStoryText } from '../lib/textUtils';
 import { optimizeRemoteImage } from '../lib/imageOptimizer';
 import { calculateGrossAmount } from '../lib/paymentFees';
+import { formatDateTimeForInput, toLocalIsoWithOffset } from '../lib/dateUtils';
 
 export default function AdminDashboard() {
   const { host, logout } = useAuth();
@@ -1702,8 +1703,14 @@ export default function AdminDashboard() {
                         <input 
                           type="datetime-local" 
                           required
-                          value={settingsForm.date ? settingsForm.date.slice(0, 16) : ''}
-                          onChange={e => setSettingsForm({...settingsForm, date: new Date(e.target.value).toISOString()})}
+                          value={formatDateTimeForInput(settingsForm.date)}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSettingsForm({
+                              ...settingsForm,
+                              date: val ? toLocalIsoWithOffset(val) : ''
+                            });
+                          }}
                           className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none" 
                         />
                       </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { differenceInDays, differenceInHours, differenceInMinutes, differenceInSeconds } from 'date-fns';
+import { parseEventDate } from '../lib/dateUtils';
 
 export default function CountdownTimer({ targetDate, variant = 'invitation' }: { targetDate: string; variant?: 'invitation' | 'overlay' }) {
   const [timeLeft, setTimeLeft] = useState({
@@ -10,22 +10,25 @@ export default function CountdownTimer({ targetDate, variant = 'invitation' }: {
   });
 
   useEffect(() => {
-    if (!targetDate || isNaN(new Date(targetDate).getTime())) return;
+    const target = parseEventDate(targetDate);
+    if (!target) return;
 
     const updateTimer = () => {
-      const now = new Date();
-      const target = new Date(targetDate);
+      const nowMs = Date.now();
+      const targetMs = target.getTime();
 
-      if (now >= target) {
+      if (nowMs >= targetMs) {
         setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 });
         return;
       }
 
+      const totalSeconds = Math.floor((targetMs - nowMs) / 1000);
+
       setTimeLeft({
-        days: differenceInDays(target, now),
-        hours: differenceInHours(target, now) % 24,
-        minutes: differenceInMinutes(target, now) % 60,
-        seconds: differenceInSeconds(target, now) % 60
+        days: Math.floor(totalSeconds / 86400),
+        hours: Math.floor((totalSeconds % 86400) / 3600),
+        minutes: Math.floor((totalSeconds % 3600) / 60),
+        seconds: totalSeconds % 60
       });
     };
 
@@ -35,7 +38,7 @@ export default function CountdownTimer({ targetDate, variant = 'invitation' }: {
     return () => clearInterval(interval);
   }, [targetDate]);
 
-  if (!targetDate || isNaN(new Date(targetDate).getTime())) {
+  if (!parseEventDate(targetDate)) {
     return null;
   }
 

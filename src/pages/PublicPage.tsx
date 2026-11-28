@@ -31,6 +31,7 @@ import CountdownTimer from '../components/CountdownTimer';
 import PaymentModal from '../components/PaymentModal';
 import { Gift, Guest } from '../types';
 import { cleanStoryText } from '../lib/textUtils';
+import { parseEventDate } from '../lib/dateUtils';
 
 export default function PublicPage() {
   const { eventDetails, gifts, messages, addMessage, guests, addGuest, updateGuest, gallery, isLoading, isNotFound, reservations } = useAppContext();
@@ -463,9 +464,12 @@ export default function PublicPage() {
           </h1>
           <div className="h-0.5 w-32 bg-[#ef007e] mx-auto mb-6 rounded-full shadow-lg shadow-pink-500/50" />
           <p className="text-xl md:text-2xl text-white/95 mb-8 font-light drop-shadow-md">
-            {eventDetails.date ? new Intl.DateTimeFormat('pt-BR', { 
-              day: '2-digit', month: 'long', year: 'numeric' 
-            }).format(new Date(eventDetails.date)) : 'Data a definir'}
+            {(() => {
+              const parsed = parseEventDate(eventDetails.date);
+              return parsed
+                ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }).format(parsed)
+                : 'Data a definir';
+            })()}
           </p>
           
           <CountdownTimer targetDate={eventDetails.date} />
