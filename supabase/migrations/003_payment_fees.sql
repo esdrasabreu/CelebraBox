@@ -17,6 +17,7 @@ CREATE OR REPLACE FUNCTION get_public_payment_config(host_id_param UUID)
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public
 AS $$
 DECLARE
   result JSON;
@@ -39,3 +40,7 @@ BEGIN
   RETURN result;
 END;
 $$;
+
+GRANT EXECUTE ON FUNCTION get_public_payment_config(UUID) TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';

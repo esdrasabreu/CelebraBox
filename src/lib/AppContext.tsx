@@ -794,17 +794,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
     
     if (supabase && resolvedHostId !== 'default') {
       try {
-        const { data } = await supabase.from('transactions').insert([{
+        const { data: { session } } = await supabase.auth.getSession();
+        const isAuthHost = Boolean(session?.user?.id && session.user.id === resolvedHostId);
+        const rowPayload = {
           host_id: resolvedHostId,
           gift_title: transaction.giftTitle,
           donor_name: transaction.donorName,
           amount: transaction.amount,
           method: transaction.method,
           status: transaction.status || 'Concluído'
-        }]).select().single();
-        
-        if (data) {
-          setTransactions(prev => prev.map(t => t.id === tempId ? { ...t, id: data.id, date: data.date } : t));
+        };
+
+        if (isAuthHost) {
+          const { data } = await supabase.from('transactions').insert([rowPayload]).select().single();
+          if (data) {
+            setTransactions(prev => prev.map(t => t.id === tempId ? { ...t, id: data.id, date: data.date } : t));
+          }
+        } else {
+          await supabase.from('transactions').insert([rowPayload]);
         }
       } catch (err) {
         console.warn("Could not insert transaction in Supabase:", err);

@@ -154,7 +154,6 @@ async function startServer() {
     const res1 = await client.from('transactions').insert([row]).select().maybeSingle();
     if (!res1.error) return res1;
 
-    // Fallback when optional tracking columns (gift_id, external_reference, payment_id) do not exist in user's Supabase schema
     const baseRow = {
       host_id: row.host_id,
       gift_title: row.gift_title,
@@ -164,7 +163,23 @@ async function startServer() {
       status: row.status,
       date: row.date
     };
-    return await client.from('transactions').insert([baseRow]).select().maybeSingle();
+
+    const errMsg1 = String(res1.error?.message || '').toLowerCase();
+    if (res1.error?.code === '42501' || errMsg1.includes('row-level security')) {
+      const noSel1 = await client.from('transactions').insert([row]);
+      if (!noSel1.error) return { data: null, error: null };
+      return await client.from('transactions').insert([baseRow]);
+    }
+
+    // Fallback when optional tracking columns (gift_id, external_reference, payment_id) do not exist in user's Supabase schema
+    const res2 = await client.from('transactions').insert([baseRow]).select().maybeSingle();
+    if (!res2.error) return res2;
+
+    const errMsg2 = String(res2.error?.message || '').toLowerCase();
+    if (res2.error?.code === '42501' || errMsg2.includes('row-level security')) {
+      return await client.from('transactions').insert([baseRow]);
+    }
+    return res2;
   }
 
   // Helper to verify authenticated host user via Supabase JWT

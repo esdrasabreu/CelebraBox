@@ -147,6 +147,11 @@ export default function AdminDashboard() {
 
   // Financial calculations
   const approvedTransactions = transactions.filter(t => t.status === 'approved' || t.status === 'Concluído');
+  const pendingManualPixTxs = transactions.filter(
+    t =>
+      (t.method === 'Pix Direto' || t.method?.toLowerCase().includes('pix direto')) &&
+      (t.status === 'pending' || t.status === 'Pendente')
+  );
   const totalArrecadado = approvedTransactions.reduce((acc, curr) => acc + curr.amount, 0);
   const totalPix = approvedTransactions.filter(t => t.method === 'PIX' || t.method?.toLowerCase().includes('pix')).reduce((acc, curr) => acc + curr.amount, 0);
   const totalCartao = approvedTransactions.filter(t => t.method?.toLowerCase().includes('cart') || t.method?.toLowerCase().includes('crédito') || t.method?.toLowerCase().includes('débito')).reduce((acc, curr) => acc + curr.amount, 0);
@@ -698,7 +703,14 @@ export default function AdminDashboard() {
                   <Icon className={`w-4 h-4 ${isActive ? 'text-[#ef007e]' : 'text-slate-400'}`} />
                   <span>{tab.label}</span>
                 </div>
-                {isActive && <div className="w-1.5 h-1.5 rounded-full bg-[#ef007e]"></div>}
+                <div className="flex items-center gap-2">
+                  {tab.id === 'finance' && pendingManualPixTxs.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500 text-white">
+                      {pendingManualPixTxs.length}
+                    </span>
+                  )}
+                  {isActive && <div className="w-1.5 h-1.5 rounded-full bg-[#ef007e]"></div>}
+                </div>
               </button>
             );
           })}
@@ -1304,6 +1316,59 @@ export default function AdminDashboard() {
               </div>
             </div>
 
+            {/* Pending Direct Pix Confirmations */}
+            {pendingManualPixTxs.length > 0 && (
+              <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-5 shadow-xs">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2 text-emerald-900 font-bold text-base">
+                    <QrCode className="w-5 h-5 text-emerald-600" />
+                    <span>Pix Direto Aguardando Confirmação de Recebimento</span>
+                  </div>
+                  <span className="text-xs bg-emerald-200 text-emerald-900 font-semibold px-2.5 py-0.5 rounded-full">
+                    {pendingManualPixTxs.length} {pendingManualPixTxs.length === 1 ? 'pendente' : 'pendentes'}
+                  </span>
+                </div>
+                <p className="text-xs text-emerald-800 mb-4 leading-relaxed">
+                  Os convidados abaixo informaram que já realizaram a transferência via Pix Direto. Confira no extrato do seu banco e clique em <strong>Confirmar Pix Recebido</strong> para contabilizar na arrecadação e concluir o presente.
+                </p>
+                <div className="space-y-2">
+                  {pendingManualPixTxs.map(tx => (
+                    <div key={tx.id} className="bg-white p-3.5 rounded-xl border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm shadow-2xs">
+                      <div>
+                        <p className="font-semibold text-slate-800">{tx.donorName}</p>
+                        <p className="text-xs text-slate-500">
+                          Presente: <strong>{tx.giftTitle}</strong> • R$ {tx.amount.toFixed(2)}
+                        </p>
+                        <p className="text-[11px] text-emerald-700 mt-0.5">
+                          Informado em: {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(tx.date))}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={approvingTxId === tx.id}
+                        onClick={async () => {
+                          setApprovingTxId(tx.id);
+                          try {
+                            const ok = await approveManualTransaction(tx.id, tx.external_reference, tx);
+                            if (ok) {
+                              toast.success('Pix Direto confirmado e contabilizado com sucesso!');
+                            } else {
+                              toast.error('Não foi possível confirmar o Pix.');
+                            }
+                          } finally {
+                            setApprovingTxId(null);
+                          }
+                        }}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+                      >
+                        {approvingTxId === tx.id ? 'Confirmando...' : 'Confirmar Pix Recebido'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Active 24h PIX Locks Section */}
             {(() => {
               const activeResList = (reservations || []).filter(r => r.status === 'reserved' && new Date(r.expiresAt) > new Date());
@@ -1321,35 +1386,70 @@ export default function AdminDashboard() {
                     </span>
                   </div>
                   <p className="text-xs text-amber-800 mb-4 leading-relaxed">
-                    Estes presentes estão temporariamente travados para evitar compras duplicadas enquanto o pagador conclui o Pix. Se o pagamento não for feito dentro do prazo de 24h, a trava cai automaticamente e o presente volta à quantidade normal. Você também pode liberar a trava manualmente:
+                    Estes presentes estão temporariamente travados para evitar compras duplicadas enquanto o pagador conclui o Pix. Se o pagamento não for feito dentro do prazo de 24h, a trava cai automaticamente e o presente volta à quantidade normal. Você também pode confirmar o recebimento ou liberar a trava manualmente:
                   </p>
                   <div className="space-y-2">
-                    {activeResList.map(res => (
-                      <div key={res.id} className="bg-white p-3.5 rounded-xl border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm shadow-2xs">
-                        <div>
-                          <p className="font-semibold text-slate-800">{res.donorName}</p>
-                          <p className="text-xs text-slate-500">Presente: <strong>{res.giftTitle}</strong> • R$ {res.amount.toFixed(2)}</p>
-                          <p className="text-[11px] text-amber-600 mt-0.5">
-                            Gerado em: {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(res.createdAt))} • Expira em 24h
-                          </p>
+                    {activeResList.map(res => {
+                      const matchingPendingTx = pendingManualPixTxs.find(
+                        t =>
+                          (t.external_reference && t.external_reference === res.id) ||
+                          (t.gift_id && t.gift_id === res.giftId && t.donorName?.trim().toLowerCase() === res.donorName?.trim().toLowerCase())
+                      );
+                      return (
+                        <div key={res.id} className="bg-white p-3.5 rounded-xl border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm shadow-2xs">
+                          <div>
+                            <p className="font-semibold text-slate-800">{res.donorName}</p>
+                            <p className="text-xs text-slate-500">Presente: <strong>{res.giftTitle}</strong> • R$ {res.amount.toFixed(2)}</p>
+                            <p className="text-[11px] text-amber-600 mt-0.5">
+                              Gerado em: {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(res.createdAt))} • Expira em 24h
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {matchingPendingTx && (
+                              <button
+                                type="button"
+                                disabled={approvingTxId === matchingPendingTx.id}
+                                onClick={async () => {
+                                  setApprovingTxId(matchingPendingTx.id);
+                                  try {
+                                    const ok = await approveManualTransaction(
+                                      matchingPendingTx.id,
+                                      matchingPendingTx.external_reference || res.id,
+                                      matchingPendingTx
+                                    );
+                                    if (ok) {
+                                      toast.success('Pix Direto confirmado e contabilizado com sucesso!');
+                                    } else {
+                                      toast.error('Não foi possível confirmar o Pix.');
+                                    }
+                                  } finally {
+                                    setApprovingTxId(null);
+                                  }
+                                }}
+                                className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                {approvingTxId === matchingPendingTx.id ? 'Confirmando...' : 'Confirmar Pix Recebido'}
+                              </button>
+                            )}
+                            <button
+                              onClick={async () => {
+                                if (window.confirm(`Deseja liberar a trava do presente "${res.giftTitle}" para que volte a ficar disponível no estoque imediatamente?`)) {
+                                  const success = await releaseReservation(res.id);
+                                  if (success) {
+                                    toast.success("Trava liberada com sucesso! O presente voltou à quantidade normal.");
+                                  } else {
+                                    toast.error("Não foi possível liberar a trava.");
+                                  }
+                                }
+                              }}
+                              className="px-3.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Liberar Trava / Voltar ao Estoque
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          onClick={async () => {
-                            if (window.confirm(`Deseja liberar a trava do presente "${res.giftTitle}" para que volte a ficar disponível no estoque imediatamente?`)) {
-                              const success = await releaseReservation(res.id);
-                              if (success) {
-                                toast.success("Trava liberada com sucesso! O presente voltou à quantidade normal.");
-                              } else {
-                                toast.error("Não foi possível liberar a trava.");
-                              }
-                            }
-                          }}
-                          className="px-3.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-xs font-semibold transition-colors shrink-0 cursor-pointer"
-                        >
-                          Liberar Trava / Voltar ao Estoque
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -1441,6 +1541,56 @@ export default function AdminDashboard() {
               <h2 className="text-2xl font-bold text-slate-800">Meios de Pagamento</h2>
               <p className="text-slate-500 text-sm">Configure como você receberá os presentes via Pix e Cartão.</p>
             </div>
+
+            {pendingManualPixTxs.length > 0 && (
+              <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-emerald-900 font-bold text-sm">
+                    <QrCode className="w-4 h-4 text-emerald-600" />
+                    <span>
+                      {pendingManualPixTxs.length} {pendingManualPixTxs.length === 1 ? 'Pix Direto aguardando sua confirmação' : 'Pix Diretos aguardando sua confirmação'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('finance')}
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 underline cursor-pointer text-left sm:text-right"
+                  >
+                    Ver tudo em Arrecadação →
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {pendingManualPixTxs.map(tx => (
+                    <div key={tx.id} className="bg-white p-3 rounded-lg border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div>
+                        <p className="font-semibold text-slate-800">{tx.donorName} — R$ {tx.amount.toFixed(2)}</p>
+                        <p className="text-slate-500">Presente: {tx.giftTitle}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={approvingTxId === tx.id}
+                        onClick={async () => {
+                          setApprovingTxId(tx.id);
+                          try {
+                            const ok = await approveManualTransaction(tx.id, tx.external_reference, tx);
+                            if (ok) {
+                              toast.success('Pix Direto confirmado e contabilizado com sucesso!');
+                            } else {
+                              toast.error('Não foi possível confirmar o Pix.');
+                            }
+                          } finally {
+                            setApprovingTxId(null);
+                          }
+                        }}
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg font-semibold transition-colors shrink-0 cursor-pointer"
+                      >
+                        {approvingTxId === tx.id ? 'Confirmando...' : 'Confirmar Pix Recebido'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handlePaymentSave} className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-6">
               

@@ -80,6 +80,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       external_reference: extRef
     };
 
+    let savedInStore = false;
     try {
       const { createManualPixPendingTransaction } = await import('../server_store');
       tx = createManualPixPendingTransaction({
@@ -90,57 +91,79 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         amount: cleanAmount,
         externalReference: extRef
       });
+      savedInStore = true;
     } catch {}
 
-    if (supabase && hostId && hostId !== 'default') {
+    let savedInDb = false;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    const dbClient = supabaseUrl && serviceRoleKey
+      ? createClient(supabaseUrl, serviceRoleKey)
+      : supabase;
+
+    if (dbClient && hostId && hostId !== 'default') {
       try {
         let effectiveUuid: string | null = isUuid(hostId) ? hostId : null;
         if (!effectiveUuid) {
-          const { data: ev } = await supabase.from('event_details').select('host_id').eq('slug', hostId).maybeSingle();
+          const { data: ev } = await dbClient.from('event_details').select('host_id').eq('slug', hostId).maybeSingle();
           if (ev?.host_id && isUuid(ev.host_id)) effectiveUuid = ev.host_id;
         }
 
         if (effectiveUuid) {
-          const { data: ins1, error: err1 } = await supabase
-            .from('transactions')
-            .insert([
-              {
-                host_id: effectiveUuid,
-                gift_title: authoritativeTitle,
-                gift_id: giftId || null,
-                donor_name: cleanDonor,
-                amount: cleanAmount,
-                method: 'Pix Direto',
-                status: 'pending',
-                external_reference: extRef,
-                date: new Date().toISOString()
-              }
-            ])
-            .select()
-            .maybeSingle();
+          const fullRow = {
+            host_id: effectiveUuid,
+            gift_title: authoritativeTitle,
+            gift_id: giftId || null,
+            donor_name: cleanDonor,
+            amount: cleanAmount,
+            method: 'Pix Direto',
+            status: 'pending',
+            external_reference: extRef,
+            date: new Date().toISOString()
+          };
+          const baseRow = {
+            host_id: effectiveUuid,
+            gift_title: authoritativeTitle,
+            donor_name: cleanDonor,
+            amount: cleanAmount,
+            method: 'Pix Direto',
+            status: 'pending',
+            date: new Date().toISOString()
+          };
 
-          if (!err1 && ins1?.id) {
-            tx.id = ins1.id;
-            tx.host_id = effectiveUuid;
-          } else if (err1) {
-            const { data: ins2 } = await supabase
-              .from('transactions')
-              .insert([
-                {
-                  host_id: effectiveUuid,
-                  gift_title: authoritativeTitle,
-                  donor_name: cleanDonor,
-                  amount: cleanAmount,
-                  method: 'Pix Direto',
-                  status: 'pending',
-                  date: new Date().toISOString()
+          if (serviceRoleKey) {
+            const { data: ins1, error: err1 } = await dbClient.from('transactions').insert([fullRow]).select().maybeSingle();
+            if (!err1) {
+              savedInDb = true;
+              if (ins1?.id) {
+                tx.id = ins1.id;
+                tx.host_id = effectiveUuid;
+              }
+            } else {
+              const { data: ins2, error: err2 } = await dbClient.from('transactions').insert([baseRow]).select().maybeSingle();
+              if (!err2) {
+                savedInDb = true;
+                if (ins2?.id) {
+                  tx.id = ins2.id;
+                  tx.host_id = effectiveUuid;
                 }
-              ])
-              .select()
-              .maybeSingle();
-            if (ins2?.id) {
-              tx.id = ins2.id;
+              } else {
+                console.warn('Could not record manual pix in Supabase (admin):', err1?.message, err2?.message);
+              }
+            }
+          } else {
+            // Public anon key only has INSERT RLS policy (no SELECT). Do not chain .select() or Postgres rejects RETURNING *.
+            const { error: err1 } = await dbClient.from('transactions').insert([fullRow]);
+            if (!err1) {
+              savedInDb = true;
               tx.host_id = effectiveUuid;
+            } else {
+              const { error: err2 } = await dbClient.from('transactions').insert([baseRow]);
+              if (!err2) {
+                savedInDb = true;
+                tx.host_id = effectiveUuid;
+              } else {
+                console.warn('Could not record manual pix in Supabase (anon):', err1?.message, err2?.message);
+              }
             }
           }
         }
@@ -149,7 +172,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    return res.status(200).json({ success: true, transaction: tx, external_reference: extRef });
+    if (supabase && hostId !== 'default' && !savedInDb && !savedInStore) {
+      return res.status(500).json({ error: 'Não foi possível registrar o Pix Direto. Tente novamente.' });
+    }
+
+    return res.status(200).json({ success: true, transaction: tx, external_reference: extRef, savedInDb });
   } catch {
     return res.status(500).json({ error: 'Falha ao registrar Pix Direto.' });
   }
