@@ -531,12 +531,17 @@ export default function AdminDashboard() {
 
   const handlePaymentSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (paymentForm.enableManualPix && (!paymentForm.pixKey || !paymentForm.pixKey.trim())) {
+      toast.error('Informe a Chave Pix para exibir o Pix Direto na lista de presentes.');
+      return;
+    }
+
     const newSettings = {
       ...paymentSettings,
       pixKeyType: paymentForm.pixKeyType as any,
-      pixKey: paymentForm.pixKey,
-      receiverName: paymentForm.receiverName,
-      city: paymentForm.city,
+      pixKey: (paymentForm.pixKey || '').trim(),
+      receiverName: (paymentForm.receiverName || '').trim(),
+      city: (paymentForm.city || '').trim(),
       gatewayProvider: paymentForm.gatewayProvider as any,
       gatewayPublicKey: paymentForm.gatewayPublicKey,
       gatewayAccessToken: paymentForm.gatewayAccessToken,
@@ -548,8 +553,12 @@ export default function AdminDashboard() {
       enableManualPix: Boolean(paymentForm.enableManualPix),
     };
     
-    await setPaymentSettings(newSettings);
-    toast.success('Configurações de pagamento salvas com sucesso!');
+    try {
+      await setPaymentSettings(newSettings);
+      toast.success('Configurações de pagamento salvas com sucesso!');
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao salvar configurações de pagamento.');
+    }
   };
 
   return (

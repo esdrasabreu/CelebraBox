@@ -9,7 +9,7 @@ type AppContextType = {
   setEventDetails: (details: EventDetails) => void;
   
   paymentSettings: PaymentSettings;
-  setPaymentSettings: (settings: PaymentSettings) => void;
+  setPaymentSettings: (settings: PaymentSettings) => Promise<void>;
   
   gifts: Gift[];
   addGift: (gift: Omit<Gift, 'id'>) => void;
@@ -541,6 +541,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
   const setPaymentSettings = async (settings: PaymentSettings) => {
     setPaymentSettingsState(settings);
     let accessJwt: string | undefined;
+    let dbExtendedError: string | null = null;
 
     if (supabase && resolvedHostId !== 'default') {
       try {
@@ -548,7 +549,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
         accessJwt = session?.access_token;
       } catch {}
 
-      await supabase.from('payment_settings').upsert({
+      const { error: upsertError } = await supabase.from('payment_settings').upsert({
         host_id: resolvedHostId,
         pix_key_type: settings.pixKeyType,
         pix_key: settings.pixKey,
@@ -561,22 +562,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
         gateway_webhook_url: settings.gatewayWebhookUrl
       });
 
-      // Persist extended fee columns if migration 003 has been applied (non-fatal otherwise)
-      try {
-        await supabase.from('payment_settings').update({
-          pass_fees_to_buyer: settings.passFeesToBuyer !== false,
-          pix_fee_percent: Number(settings.pixFeePercent ?? 0.99),
-          card_fee_percent: Number(settings.cardFeePercent ?? 4.98),
-          enable_manual_pix: Boolean(settings.enableManualPix)
-        }).eq('host_id', resolvedHostId);
-      } catch {
-        // ignore if columns don't exist in Supabase yet
+      if (upsertError) {
+        console.error('Upsert payment_settings error:', upsertError);
+        throw new Error(upsertError.message || 'Erro ao salvar configurações de pagamento no banco.');
+      }
+
+      // Persist extended fee columns (requires migration 003_payment_fees.sql in Supabase)
+      const { error: extError } = await supabase.from('payment_settings').update({
+        pass_fees_to_buyer: settings.passFeesToBuyer !== false,
+        pix_fee_percent: Number(settings.pixFeePercent ?? 0.99),
+        card_fee_percent: Number(settings.cardFeePercent ?? 4.98),
+        enable_manual_pix: Boolean(settings.enableManualPix)
+      }).eq('host_id', resolvedHostId);
+
+      if (extError) {
+        console.warn('Extended payment_settings update failed:', extError);
+        dbExtendedError = extError.message || 'Coluna enable_manual_pix ausente no Supabase.';
       }
     }
 
     // Persist public-safe fee configuration on server for guests
+    let serverSaved = false;
     try {
-      await fetch('/api/payment-config', {
+      const cfgRes = await fetch('/api/payment-config', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -595,8 +603,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
           city: settings.city
         })
       });
+      if (cfgRes.ok) {
+        const cfgData = await cfgRes.json().catch(() => null);
+        serverSaved = Boolean(cfgData?.config);
+      }
     } catch (e) {
       console.warn("Could not sync public payment config:", e);
+    }
+
+    if (dbExtendedError && settings.enableManualPix) {
+      throw new Error(
+        serverSaved
+          ? 'Aviso: A chave foi salva, mas a coluna enable_manual_pix não existe no Supabase. Execute a migration 003_payment_fees.sql no SQL Editor do Supabase para que o Pix Direto apareça na página pública em produção.'
+          : 'Não foi possível ativar o Pix Direto no banco de dados. Execute o script supabase/migrations/003_payment_fees.sql no SQL Editor do Supabase.'
+      );
     }
   };
 

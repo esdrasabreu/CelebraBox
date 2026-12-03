@@ -78,8 +78,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const uuid = isUuid(id) ? id : isUuid(alternate) ? alternate : undefined;
     if (supabase && uuid) {
       try {
-        const { data: rpcConfig } = await supabase.rpc('get_public_payment_config', { host_id_param: uuid });
-        if (rpcConfig && typeof rpcConfig === 'object') {
+        const { data: rpcConfig, error: rpcError } = await supabase.rpc('get_public_payment_config', { host_id_param: uuid });
+        if (!rpcError && rpcConfig && typeof rpcConfig === 'object') {
           const enableManualPix = Boolean((rpcConfig as any).enableManualPix);
           return res.status(200).json({
             gatewayProvider: (rpcConfig as any).gatewayProvider || 'mercadopago',
@@ -96,6 +96,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 }
               : {})
           });
+        }
+
+        // Fallback via service role key if RPC get_public_payment_config has not been installed yet
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+        if (supabaseUrl && serviceRoleKey) {
+          const adminSupabase = createClient(supabaseUrl, serviceRoleKey);
+          const { data: row } = await adminSupabase
+            .from('payment_settings')
+            .select('gateway_provider, receiver_name, city, pix_key_type, pix_key, pass_fees_to_buyer, pix_fee_percent, card_fee_percent, enable_manual_pix')
+            .eq('host_id', uuid)
+            .maybeSingle();
+
+          if (row) {
+            const enableManualPix = Boolean((row as any).enable_manual_pix);
+            return res.status(200).json({
+              gatewayProvider: row.gateway_provider || 'mercadopago',
+              receiverName: row.receiver_name || '',
+              passFeesToBuyer: (row as any).pass_fees_to_buyer !== false,
+              pixFeePercent: Number((row as any).pix_fee_percent ?? 0.99),
+              cardFeePercent: Number((row as any).card_fee_percent ?? 4.98),
+              enableManualPix,
+              ...(enableManualPix
+                ? {
+                    pixKeyType: row.pix_key_type || undefined,
+                    pixKey: row.pix_key || undefined,
+                    city: row.city || undefined
+                  }
+                : {})
+            });
+          }
         }
       } catch {}
     }
