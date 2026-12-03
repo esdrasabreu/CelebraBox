@@ -627,3 +627,64 @@ export function generateFinanceAnalysisPdf({
 
   return doc;
 }
+
+export async function downloadFinancePdf(
+  doc: jsPDF,
+  filename: string
+): Promise<'downloaded' | 'shared' | 'opened' | 'cancelled'> {
+  const rawBlob = doc.output('blob');
+  const pdfBlob =
+    rawBlob.type === 'application/pdf'
+      ? rawBlob
+      : new Blob([rawBlob], { type: 'application/pdf' });
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const platform = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
+  const maxTouchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+  const isIOS = /iPad|iPhone|iPod/i.test(ua) || (platform === 'MacIntel' && maxTouchPoints > 1);
+  const isNonSafariIOS = isIOS && /(CriOS|FxiOS|EdgiOS|OPiOS|Instagram|FBAN|FBAV|WhatsApp)/i.test(ua);
+
+  // On iOS (Safari, Chrome CriOS, PWA standalone, WebViews), jsPDF.save() fails because it triggers
+  // a detached <a download> inside setTimeout(..., 0), losing user-gesture activation.
+  // Use the native iOS Share Sheet (File) first when supported, synchronously from the tap event.
+  if (isIOS && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+    try {
+      const pdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
+      const canShareFiles = typeof navigator.canShare === 'function' && navigator.canShare({ files: [pdfFile] });
+      if (canShareFiles) {
+        await navigator.share({
+          files: [pdfFile],
+          title: filename
+        });
+        return 'shared';
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        return 'cancelled';
+      }
+      // Fall through to synchronous anchor fallback if Web Share is blocked in this WebView/context
+    }
+  }
+
+  const url = URL.createObjectURL(pdfBlob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.rel = 'noopener noreferrer';
+  link.style.display = 'none';
+
+  if (isNonSafariIOS) {
+    // WKWebView third-party iOS browsers ignore <a download> on blob URLs; opening in a new tab shows the native iOS PDF viewer
+    link.target = '_blank';
+  } else {
+    link.download = filename;
+  }
+
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  // Keep blob URL alive long enough for iOS Safari's "Deseja baixar?" prompt confirmation
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+
+  return isNonSafariIOS ? 'opened' : 'downloaded';
+}

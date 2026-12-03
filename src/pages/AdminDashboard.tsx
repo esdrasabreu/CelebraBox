@@ -12,7 +12,7 @@ import { optimizeRemoteImage } from '../lib/imageOptimizer';
 import { calculateGrossAmount } from '../lib/paymentFees';
 import { formatDateTimeForInput, toLocalIsoWithOffset } from '../lib/dateUtils';
 import { buildFinanceReportCsv } from '../lib/exportFinanceCsv';
-import { generateFinanceAnalysisPdf } from '../lib/exportFinancePdf';
+import { generateFinanceAnalysisPdf, downloadFinancePdf } from '../lib/exportFinancePdf';
 
 export default function AdminDashboard() {
   const { host, logout } = useAuth();
@@ -281,12 +281,16 @@ export default function AdminDashboard() {
     const slugPart = eventDetails?.slug ? `_${eventDetails.slug}` : '';
     link.href = url;
     link.download = `arrecadacao_convidados${slugPart}.csv`;
+    link.rel = 'noopener noreferrer';
+    link.style.display = 'none';
+    document.body.appendChild(link);
     link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     toast.success('Planilha de arrecadação e convidados exportada!');
   };
 
-  const handleExportFinancePDF = () => {
+  const handleExportFinancePDF = async () => {
     try {
       const pdf = generateFinanceAnalysisPdf({
         eventDetails,
@@ -295,8 +299,11 @@ export default function AdminDashboard() {
         expenses
       });
       const slugPart = eventDetails?.slug ? `_${eventDetails.slug}` : '';
-      pdf.save(`relatorio_arrecadacao${slugPart}.pdf`);
-      toast.success('Relatório analítico em PDF gerado com sucesso!');
+      const filename = `relatorio_arrecadacao${slugPart}.pdf`;
+      const result = await downloadFinancePdf(pdf, filename);
+      if (result !== 'cancelled') {
+        toast.success('Relatório analítico em PDF gerado com sucesso!');
+      }
     } catch (err) {
       console.error('Erro ao gerar PDF:', err);
       toast.error('Não foi possível gerar o relatório PDF.');
