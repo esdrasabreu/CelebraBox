@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { Users, Gift, Settings, LogOut, Download, DollarSign, CreditCard, QrCode, Plus, Edit, Trash2, LayoutDashboard, Image as ImageIcon, Clock, Receipt, UploadCloud, Menu, X, Check, ChevronRight, Sparkles, RefreshCw, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Users, Gift, Settings, LogOut, Download, FileText, DollarSign, CreditCard, QrCode, Plus, Edit, Trash2, LayoutDashboard, Image as ImageIcon, Clock, Receipt, UploadCloud, Menu, X, Check, ChevronRight, Sparkles, RefreshCw, AlertCircle, ShieldCheck } from 'lucide-react';
 import { useAppContext } from '../lib/AppContext';
 import { useAuth } from '../lib/AuthContext';
 import { Gift as GiftType, Guest, GalleryImage, ScheduleItem, ExpenseItem } from '../types';
@@ -11,6 +11,8 @@ import { cleanStoryText } from '../lib/textUtils';
 import { optimizeRemoteImage } from '../lib/imageOptimizer';
 import { calculateGrossAmount } from '../lib/paymentFees';
 import { formatDateTimeForInput, toLocalIsoWithOffset } from '../lib/dateUtils';
+import { buildFinanceReportCsv } from '../lib/exportFinanceCsv';
+import { generateFinanceAnalysisPdf } from '../lib/exportFinancePdf';
 
 export default function AdminDashboard() {
   const { host, logout } = useAuth();
@@ -64,6 +66,7 @@ export default function AdminDashboard() {
   // Mercado Pago Sync State
   const [isSyncingMP, setIsSyncingMP] = useState(false);
   const [approvingTxId, setApprovingTxId] = useState<string | null>(null);
+  const [excludeTestsInCsv, setExcludeTestsInCsv] = useState(true);
 
   const handleSyncMercadoPago = async (silent = false) => {
     setIsSyncingMP(true);
@@ -260,6 +263,39 @@ export default function AdminDashboard() {
     link.href = URL.createObjectURL(blob);
     link.download = 'lista_convidados.csv';
     link.click();
+  };
+
+  const handleExportFinanceCSV = () => {
+    const csvContent = buildFinanceReportCsv(guests, transactions, {
+      excludeTests: excludeTestsInCsv,
+      gifts
+    });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const slugPart = eventDetails?.slug ? `_${eventDetails.slug}` : '';
+    link.href = url;
+    link.download = `arrecadacao_convidados${slugPart}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success('Planilha de arrecadação e convidados exportada!');
+  };
+
+  const handleExportFinancePDF = () => {
+    try {
+      const pdf = generateFinanceAnalysisPdf({
+        eventDetails,
+        guests,
+        transactions,
+        expenses
+      });
+      const slugPart = eventDetails?.slug ? `_${eventDetails.slug}` : '';
+      pdf.save(`relatorio_arrecadacao${slugPart}.pdf`);
+      toast.success('Relatório analítico em PDF gerado com sucesso!');
+    } catch (err) {
+      console.error('Erro ao gerar PDF:', err);
+      toast.error('Não foi possível gerar o relatório PDF.');
+    }
   };
 
   const handleGuestSubmit = (e: React.FormEvent) => {
@@ -1194,14 +1230,45 @@ export default function AdminDashboard() {
                 <h2 className="text-2xl font-bold text-slate-800">Financeiro & Arrecadação</h2>
                 <p className="text-slate-500 text-sm">Resumo de presentes recebidos, Pix e cartões via Mercado Pago.</p>
               </div>
-              <button
-                onClick={() => handleSyncMercadoPago(false)}
-                disabled={isSyncingMP}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-pink-50 text-[#ef007e] hover:bg-[#ef007e] hover:text-white rounded-xl font-semibold text-sm transition-all shadow-xs border border-pink-200 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-4 h-4 ${isSyncingMP ? 'animate-spin' : ''}`} />
-                <span>{isSyncingMP ? 'Sincronizando...' : 'Sincronizar com Mercado Pago'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleExportFinancePDF}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#ef007e] text-white hover:bg-[#d9006f] rounded-xl font-semibold text-sm transition-all shadow-sm cursor-pointer"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>Relatório PDF</span>
+                </button>
+                <label
+                  className="inline-flex items-center gap-2 px-3 py-2.5 bg-white text-slate-600 rounded-xl text-xs font-medium border border-slate-200 cursor-pointer select-none"
+                  title="Oculta registros de teste (ex.: valores de R$ 0,01 ou nomes contendo teste) apenas no CSV exportado"
+                >
+                  <input
+                    type="checkbox"
+                    checked={excludeTestsInCsv}
+                    onChange={e => setExcludeTestsInCsv(e.target.checked)}
+                    className="rounded border-slate-300 text-[#ef007e] focus:ring-[#ef007e]"
+                  />
+                  <span>Excluir testes no CSV</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleExportFinanceCSV}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-slate-700 hover:bg-slate-50 rounded-xl font-semibold text-sm transition-all shadow-xs border border-slate-300 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-[#ef007e]" />
+                  <span>Exportar CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSyncMercadoPago(false)}
+                  disabled={isSyncingMP}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-pink-50 text-[#ef007e] hover:bg-[#ef007e] hover:text-white rounded-xl font-semibold text-sm transition-all shadow-xs border border-pink-200 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isSyncingMP ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingMP ? 'Sincronizando...' : 'Sincronizar com Mercado Pago'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid sm:grid-cols-3 gap-4">
