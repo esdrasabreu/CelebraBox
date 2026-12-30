@@ -16,6 +16,18 @@
   --color-fuchsia-900: #78003c;
 }
 
+:root {
+  --theme-primary: #ef007e;
+  --theme-hover: #d9006f;
+  --theme-soft: #fdf2f8;
+  --theme-soft-strong: #fce7f3;
+  --theme-border: #fbcfe8;
+  --theme-text-light: #fbcfe8;
+  --theme-text-dark: #831843;
+  --theme-glow: rgba(239, 0, 126, 0.30);
+  --theme-glow-subtle: rgba(239, 0, 126, 0.18);
+}
+
 /* Calligraphy font helpers */
 .font-calligraphy {
   font-family: 'Great Vibes', cursive;
@@ -25,29 +37,105 @@
   font-family: 'Great Vibes', 'Playfair Display', serif, cursive;
 }
 
-/* Fuchsia Brand Palette Helpers */
+/* Dynamic Theme Helpers (driven by eventDetails.themeColor) */
+.theme-text {
+  color: var(--theme-primary);
+}
+
+.theme-text-hover:hover {
+  color: var(--theme-primary);
+}
+
+.theme-text-dark {
+  color: var(--theme-text-dark);
+}
+
+.theme-text-light {
+  color: var(--theme-text-light);
+}
+
+.theme-bg {
+  background-color: var(--theme-primary);
+}
+
+.theme-bg-hover:hover {
+  background-color: var(--theme-hover);
+}
+
+.theme-group-bg-hover:hover .theme-group-target {
+  background-color: var(--theme-primary);
+  color: #ffffff;
+}
+
+.theme-group-text-hover:hover .theme-group-text-target {
+  color: var(--theme-primary);
+}
+
+.theme-hover-solid:hover {
+  background-color: var(--theme-primary);
+  color: #ffffff;
+}
+
+.theme-soft-bg {
+  background-color: var(--theme-soft);
+}
+
+.theme-soft-strong-bg {
+  background-color: var(--theme-soft-strong);
+}
+
+.theme-soft-hover:hover {
+  background-color: var(--theme-soft);
+}
+
+.theme-border {
+  border-color: var(--theme-border);
+}
+
+.theme-border-primary {
+  border-color: var(--theme-primary);
+}
+
+.theme-ring-primary {
+  --tw-ring-color: var(--theme-primary);
+}
+
+.theme-focus:focus {
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 2px var(--theme-glow-subtle);
+}
+
+.theme-shadow {
+  box-shadow: 0 10px 25px -5px var(--theme-glow);
+}
+
+.theme-shadow-sm {
+  box-shadow: 0 4px 14px -2px var(--theme-glow-subtle);
+}
+
+/* Legacy Fuchsia Brand Palette Helpers */
 .text-brand {
-  color: #ef007e;
+  color: var(--theme-primary);
 }
 
 .bg-brand {
-  background-color: #ef007e;
+  background-color: var(--theme-primary);
 }
 
 .bg-brand-hover:hover {
-  background-color: #d9006f;
+  background-color: var(--theme-hover);
 }
 
 .border-brand {
-  border-color: #ef007e;
+  border-color: var(--theme-primary);
 }
 
 .fuchsia-glow {
-  box-shadow: 0 10px 30px -5px rgba(239, 0, 126, 0.35);
+  box-shadow: 0 10px 30px -5px var(--theme-glow);
 }
 
 .fuchsia-glow-subtle {
-  box-shadow: 0 4px 20px -2px rgba(239, 0, 126, 0.2);
+  box-shadow: 0 4px 20px -2px var(--theme-glow-subtle);
 }
 
 @layer utilities {
@@ -58,7 +146,7 @@
     background: transparent;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background-color: #fbcfe8;
+    background-color: var(--theme-border);
     border-radius: 20px;
   }
   
@@ -70,4 +158,3 @@
     scrollbar-width: none;
   }
 }
-

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { Users, Gift, Settings, LogOut, Download, FileText, DollarSign, CreditCard, QrCode, Plus, Edit, Trash2, LayoutDashboard, Image as ImageIcon, Clock, Receipt, UploadCloud, Menu, X, Check, ChevronRight, Sparkles, RefreshCw, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Users, Gift, Settings, LogOut, Download, FileText, DollarSign, CreditCard, QrCode, Plus, Edit, Trash2, LayoutDashboard, Image as ImageIcon, Clock, Receipt, UploadCloud, Menu, X, Check, ChevronRight, Sparkles, RefreshCw, AlertCircle, ShieldCheck, Palette, Type, RotateCcw } from 'lucide-react';
 import { useAppContext } from '../lib/AppContext';
 import { useAuth } from '../lib/AuthContext';
-import { Gift as GiftType, Guest, GalleryImage, ScheduleItem, ExpenseItem } from '../types';
+import { Gift as GiftType, Guest, GalleryImage, ScheduleItem, ExpenseItem, SectionFonts } from '../types';
 import FileUpload from '../components/FileUpload';
+import FontSelect from '../components/FontSelect';
 import { uploadFile } from '../lib/storage';
 import { supabase } from '../lib/supabase';
 import { cleanStoryText } from '../lib/textUtils';
@@ -13,6 +14,8 @@ import { calculateGrossAmount } from '../lib/paymentFees';
 import { formatDateTimeForInput, toLocalIsoWithOffset } from '../lib/dateUtils';
 import { buildFinanceReportCsv } from '../lib/exportFinanceCsv';
 import { generateFinanceAnalysisPdf, downloadFinancePdf } from '../lib/exportFinancePdf';
+import { DEFAULT_THEME_COLOR, THEME_PALETTES, getResolvedTheme } from '../lib/theme';
+import { SECTION_FONT_CONFIG } from '../lib/fonts';
 
 export default function AdminDashboard() {
   const { host, logout } = useAuth();
@@ -215,6 +218,8 @@ export default function AdminDashboard() {
     coverVideoUrl: eventDetails.coverVideoUrl || '',
     story: cleanStoryText(eventDetails.story),
     coverImage: eventDetails.coverImage,
+    themeColor: eventDetails.themeColor || DEFAULT_THEME_COLOR,
+    sectionFonts: (eventDetails.sectionFonts || {}) as SectionFonts,
   });
 
   // PAYMENT SETTINGS STATE
@@ -249,6 +254,8 @@ export default function AdminDashboard() {
       coverVideoUrl: eventDetails.coverVideoUrl || '',
       story: cleanStoryText(eventDetails.story),
       coverImage: eventDetails.coverImage,
+      themeColor: eventDetails.themeColor || DEFAULT_THEME_COLOR,
+      sectionFonts: (eventDetails.sectionFonts || {}) as SectionFonts,
     });
   }, [eventDetails]);
 
@@ -565,10 +572,16 @@ export default function AdminDashboard() {
       },
       story: cleanStoryText(settingsForm.story),
       coverImage: settingsForm.coverImage,
+      themeColor: settingsForm.themeColor || DEFAULT_THEME_COLOR,
+      sectionFonts: settingsForm.sectionFonts || {},
     };
     try { 
-      await setEventDetails(updatedDetails); 
-      toast.success('Configurações salvas com sucesso!'); 
+      const result = await setEventDetails(updatedDetails); 
+      if (result && result.sectionFontsColumnMissing) {
+        toast.warning('Tema e dados salvos! Para salvar as fontes no banco para todos os visitantes, execute supabase/migrations/005_theme_and_fonts.sql no SQL Editor do Supabase.');
+      } else {
+        toast.success('Configurações salvas com sucesso!'); 
+      }
     } catch(err) { 
       toast.error('Erro: ' + err); 
     }
@@ -2186,6 +2199,140 @@ export default function AdminDashboard() {
                       <p className="text-[11px] text-slate-400 mt-1">
                         Acentos e cedilhas são ajustados e formatados automaticamente para exibição perfeita.
                       </p>
+                    </div>
+
+                    {/* Theme Color Palette */}
+                    <div className="pt-5 border-t border-slate-200 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <Palette className="w-4 h-4 text-[#ef007e]" />
+                            Cor do Tema do Site
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Escolha uma paleta pronta ou defina uma cor personalizada para botões, ícones e destaques.
+                          </p>
+                        </div>
+                        <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full shrink-0">
+                          {getResolvedTheme(settingsForm.themeColor).name}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                        {THEME_PALETTES.map(palette => {
+                          const isSelected = getResolvedTheme(settingsForm.themeColor).primary === palette.primary.toLowerCase();
+                          return (
+                            <button
+                              key={palette.id}
+                              type="button"
+                              onClick={() => setSettingsForm({ ...settingsForm, themeColor: palette.primary })}
+                              className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                isSelected
+                                  ? 'border-slate-900 ring-2 ring-slate-900/15 bg-slate-50 shadow-xs'
+                                  : 'border-slate-200 hover:border-slate-300 bg-white'
+                              }`}
+                            >
+                              <span
+                                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center shadow-inner border border-black/10"
+                                style={{ backgroundColor: palette.primary }}
+                              >
+                                {isSelected && <Check className="w-3.5 h-3.5 text-white drop-shadow-sm" />}
+                              </span>
+                              <span className="text-xs font-semibold text-slate-700 leading-tight truncate">
+                                {palette.name}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Custom Color Picker + Preview */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                        <div className="flex items-center gap-3">
+                          <label className="relative cursor-pointer shrink-0">
+                            <input
+                              type="color"
+                              value={getResolvedTheme(settingsForm.themeColor).primary}
+                              onChange={e => setSettingsForm({ ...settingsForm, themeColor: e.target.value })}
+                              className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
+                              aria-label="Escolher cor personalizada"
+                            />
+                          </label>
+                          <div>
+                            <p className="text-xs font-semibold text-slate-700">Cor personalizada</p>
+                            <p className="text-[11px] font-mono text-slate-500 uppercase">
+                              {getResolvedTheme(settingsForm.themeColor).primary}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="text-xs font-semibold px-3 py-1.5 rounded-full"
+                            style={{
+                              backgroundColor: getResolvedTheme(settingsForm.themeColor).soft,
+                              color: getResolvedTheme(settingsForm.themeColor).primary,
+                              border: `1px solid ${getResolvedTheme(settingsForm.themeColor).border}`,
+                            }}
+                          >
+                            Prévia
+                          </span>
+                          <span
+                            className="text-xs font-semibold px-3.5 py-1.5 rounded-full text-white shadow-sm"
+                            style={{ backgroundColor: getResolvedTheme(settingsForm.themeColor).primary }}
+                          >
+                            Confirmar
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Per-Section Font Configuration */}
+                    <div className="pt-5 border-t border-slate-200 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <Type className="w-4 h-4 text-[#ef007e]" />
+                            Fontes por Seção
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Pesquise e escolha uma fonte diferente para cada seção (ex.: Calibri, Times New Roman, Playfair Display, Great Vibes).
+                          </p>
+                        </div>
+                        {Object.keys(settingsForm.sectionFonts || {}).length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSettingsForm({ ...settingsForm, sectionFonts: {} })}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer self-start shrink-0"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Restaurar padrão
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3.5">
+                        {SECTION_FONT_CONFIG.map(section => (
+                          <div key={section.key}>
+                            <FontSelect
+                              label={section.label}
+                              description={section.description}
+                              value={settingsForm.sectionFonts?.[section.key]}
+                              defaultValue={section.defaultFont}
+                              sample={section.key === 'title' ? (settingsForm.title || section.sample) : section.sample}
+                              onChange={(fontName) => {
+                                const nextFonts = { ...(settingsForm.sectionFonts || {}) };
+                                if (fontName === section.defaultFont) {
+                                  delete nextFonts[section.key];
+                                } else {
+                                  nextFonts[section.key] = fontName;
+                                }
+                                setSettingsForm({ ...settingsForm, sectionFonts: nextFonts });
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}

@@ -6,7 +6,7 @@ import { cleanStoryText } from './textUtils';
 
 type AppContextType = {
   eventDetails: EventDetails;
-  setEventDetails: (details: EventDetails) => void;
+  setEventDetails: (details: EventDetails) => Promise<{ sectionFontsColumnMissing?: boolean } | void>;
   
   paymentSettings: PaymentSettings;
   setPaymentSettings: (settings: PaymentSettings) => Promise<void>;
@@ -188,6 +188,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
     coverMediaType: 'image',
     coverVideoUrl: '',
     themeColor: '#ef007e',
+    sectionFonts: {},
     slug: ''
   };
 
@@ -308,6 +309,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
         ]);
 
         if (eventData) {
+          const cachedEvent = loadState<EventDetails>('event', emptyEventDetails);
+          const dbHasSectionFontsColumn = Object.prototype.hasOwnProperty.call(eventData, 'section_fonts');
+          const resolvedSectionFonts = dbHasSectionFontsColumn
+            ? ((eventData as any).section_fonts && typeof (eventData as any).section_fonts === 'object' ? (eventData as any).section_fonts : {})
+            : (cachedEvent.sectionFonts || {});
           setEventDetailsState({
             eventType: eventData.event_type,
             title: eventData.title,
@@ -324,11 +330,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
             coverMediaType: eventData.cover_media_type || 'image',
             coverVideoUrl: eventData.cover_video_url || '',
             themeColor: eventData.theme_color || '#ef007e',
+            sectionFonts: resolvedSectionFonts,
             slug: eventData.slug || ''
           });
         } else {
           setEventDetailsState({
-            eventType: 'casamento', title: '', date: '', story: '', coverImage: '', coverMediaType: 'image', coverVideoUrl: '', themeColor: '#ef007e', slug: '',
+            eventType: 'casamento', title: '', date: '', story: '', coverImage: '', coverMediaType: 'image', coverVideoUrl: '', themeColor: '#ef007e', sectionFonts: {}, slug: '',
             location: { name: '', address: '', city: '', state: '', mapsLink: '' }
           });
         }
@@ -559,10 +566,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
   useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_schedule`, JSON.stringify(schedule)); }, [hostId, schedule, hasLoadedData]);
   useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_expenses`, JSON.stringify(expenses)); }, [hostId, expenses, hasLoadedData]);
 
-  const setEventDetails = async (details: EventDetails) => {
+  const setEventDetails = async (details: EventDetails): Promise<{ sectionFontsColumnMissing?: boolean } | void> => {
     const sanitizedDetails: EventDetails = {
       ...details,
-      story: cleanStoryText(details.story || '')
+      story: cleanStoryText(details.story || ''),
+      sectionFonts: details.sectionFonts || {}
     };
     setEventDetailsState(sanitizedDetails);
     if (supabase && resolvedHostId !== 'default') {
@@ -586,6 +594,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
       if (error) {
         console.error("Upsert event_details error:", error);
         throw new Error(error.message || JSON.stringify(error));
+      }
+
+      // Persist per-section font settings (requires migration 005_theme_and_fonts.sql)
+      const hasCustomFonts = Boolean(sanitizedDetails.sectionFonts && Object.keys(sanitizedDetails.sectionFonts).length > 0);
+      const { error: fontsError } = await supabase
+        .from('event_details')
+        .update({ section_fonts: sanitizedDetails.sectionFonts || {} })
+        .eq('host_id', resolvedHostId);
+      if (fontsError) {
+        console.warn("Update section_fonts failed (run 005_theme_and_fonts.sql):", fontsError);
+        if (hasCustomFonts) {
+          return { sectionFontsColumnMissing: true };
+        }
       }
     }
   };

@@ -122,6 +122,18 @@ export type Host = {
   passwordHash: string;
 };
 
+export type SectionFontKey =
+  | 'title'
+  | 'storyTitle'
+  | 'storyBody'
+  | 'gallery'
+  | 'location'
+  | 'rsvp'
+  | 'gifts'
+  | 'messages';
+
+export type SectionFonts = Partial<Record<SectionFontKey, string>>;
+
 export type EventDetails = {
   eventType: 'casamento' | 'aniversário';
   title: string;
@@ -135,5 +147,6 @@ export type EventDetails = {
   coverVideoStoragePath?: string;
   coverPosterStoragePath?: string;
   themeColor: string;
+  sectionFonts?: SectionFonts;
   slug?: string;
 };

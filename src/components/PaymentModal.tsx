@@ -282,7 +282,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                   <ArrowLeft className="w-5 h-5" />
                 </button>
               ) : (
-                <span className="p-2 bg-pink-50 text-[#ef007e] rounded-xl">
+                <span className="p-2 theme-soft-bg theme-text rounded-xl">
                   <Heart className="w-5 h-5 fill-current" />
                 </span>
               )}
@@ -319,7 +319,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-3 bg-[#ef007e] text-white rounded-xl font-semibold hover:bg-[#d9006f] transition-colors text-sm cursor-pointer"
+                className="w-full py-3 theme-bg theme-bg-hover text-white rounded-xl font-semibold transition-colors text-sm cursor-pointer"
               >
                 Voltar à Lista de Presentes
               </button>
@@ -385,18 +385,18 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
               {/* Body */}
               <div className="p-5 overflow-y-auto flex-1 space-y-4">
                 {/* Chosen Gift Card */}
-                <div className="bg-gradient-to-br from-pink-50/70 to-slate-50 border border-pink-100/80 rounded-xl p-3.5 flex items-center gap-3.5">
+                <div className="theme-soft-bg border theme-border rounded-xl p-3.5 flex items-center gap-3.5">
                   {gift.imageUrl && (
                     <img
                       src={gift.imageUrl}
                       alt={gift.title}
-                      className="w-14 h-14 rounded-lg object-cover shrink-0 border border-pink-100 shadow-xs"
+                      className="w-14 h-14 rounded-lg object-cover shrink-0 border theme-border shadow-xs"
                     />
                   )}
                   <div className="flex-1 min-w-0">
                     <p className="text-[11px] text-slate-500 font-medium">Item escolhido</p>
                     <p className="text-sm font-bold text-slate-800 truncate">{gift.title}</p>
-                    <p className="text-[#ef007e] font-extrabold text-base">
+                    <p className="theme-text font-extrabold text-base">
                       {isCustomAmount
                         ? (effectiveAmount > 0 ? `R$ ${effectiveAmount.toFixed(2)}` : 'Valor livre')
                         : `R$ ${gift.price.toFixed(2)}`}
@@ -414,7 +414,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                 {isCustomAmount && (
                   <div className="space-y-2">
                     <label className="block text-xs font-semibold text-slate-700">
-                      Qual valor você deseja enviar? <span className="text-[#ef007e]">*</span>
+                      Qual valor você deseja enviar? <span className="theme-text">*</span>
                     </label>
                     <div className="relative">
                       <span className="text-sm font-bold text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2">R$</span>
@@ -429,7 +429,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                             setCustomAmountInput(v);
                           }
                         }}
-                        className="w-full pl-11 pr-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ef007e] text-base font-bold text-slate-800 placeholder-slate-400 bg-white"
+                        className="w-full pl-11 pr-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none theme-focus text-base font-bold text-slate-800 placeholder-slate-400 bg-white"
                         placeholder="0,00"
                       />
                     </div>
@@ -441,8 +441,8 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                           onClick={() => setCustomAmountInput(preset.toFixed(2).replace('.', ','))}
                           className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                             Math.abs(effectiveAmount - preset) < 0.01
-                              ? 'bg-[#ef007e] text-white border-[#ef007e]'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-pink-300'
+                              ? 'theme-bg text-white theme-border-primary'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'
                           }`}
                         >
                           R$ {preset}
@@ -458,7 +458,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                 {/* Donor Name Field */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Seu nome ou dos presenteadores <span className="text-[#ef007e]">*</span>
+                    Seu nome ou dos presenteadores <span className="theme-text">*</span>
                   </label>
                   <div className="relative">
                     <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -467,7 +467,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                       required
                       value={donorName}
                       onChange={(e) => setDonorName(e.target.value)}
-                      className="w-full pl-10 pr-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ef007e] text-sm text-slate-800 placeholder-slate-400 bg-white"
+                      className="w-full pl-10 pr-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none theme-focus text-sm text-slate-800 placeholder-slate-400 bg-white"
                       placeholder="Ex: Lucas e Marina"
                     />
                   </div>
@@ -512,12 +512,12 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                     onClick={() => setSelectedMethod('mp_pix')}
                     className={`w-full p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
                       selectedMethod === 'mp_pix'
-                        ? 'border-[#ef007e] bg-pink-50/60 ring-1 ring-[#ef007e]'
-                        : 'border-slate-200 hover:border-pink-200 bg-white'
+                        ? 'theme-border-primary theme-soft-bg ring-1 theme-ring-primary'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`p-2 rounded-lg shrink-0 ${selectedMethod === 'mp_pix' ? 'bg-[#ef007e] text-white' : 'bg-pink-50 text-[#ef007e]'}`}>
+                      <div className={`p-2 rounded-lg shrink-0 ${selectedMethod === 'mp_pix' ? 'theme-bg text-white' : 'theme-soft-bg theme-text'}`}>
                         <QrCode className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
@@ -539,12 +539,12 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                     onClick={() => setSelectedMethod('mp_card')}
                     className={`w-full p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
                       selectedMethod === 'mp_card'
-                        ? 'border-[#ef007e] bg-pink-50/60 ring-1 ring-[#ef007e]'
-                        : 'border-slate-200 hover:border-pink-200 bg-white'
+                        ? 'theme-border-primary theme-soft-bg ring-1 theme-ring-primary'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`p-2 rounded-lg shrink-0 ${selectedMethod === 'mp_card' ? 'bg-[#ef007e] text-white' : 'bg-pink-50 text-[#ef007e]'}`}>
+                      <div className={`p-2 rounded-lg shrink-0 ${selectedMethod === 'mp_card' ? 'theme-bg text-white' : 'theme-soft-bg theme-text'}`}>
                         <CreditCard className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
@@ -575,7 +575,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                     </div>
                     <div className="flex justify-between font-bold text-slate-800 pt-1 border-t border-slate-200">
                       <span>Total a pagar:</span>
-                      <span className="text-[#ef007e]">R$ {activeBreakdown.grossAmount.toFixed(2)}</span>
+                      <span className="theme-text">R$ {activeBreakdown.grossAmount.toFixed(2)}</span>
                     </div>
                   </div>
                 )}
@@ -589,15 +589,15 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                     value={donorMessage}
                     onChange={(e) => setDonorMessage(e.target.value)}
                     rows={2}
-                    className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ef007e] text-sm text-slate-800 placeholder-slate-400 bg-white resize-none"
+                    className="w-full px-3.5 py-2 border border-slate-200 rounded-xl focus:outline-none theme-focus text-sm text-slate-800 placeholder-slate-400 bg-white resize-none"
                     placeholder="Deixe uma mensagem especial para o anfitrião..."
                   />
                 </div>
 
                 {/* 24h Reservation + Secure Badge */}
-                <div className="bg-pink-50/50 border border-pink-100 rounded-xl p-3 flex items-start gap-2.5 text-xs">
-                  <ShieldCheck className="w-4 h-4 text-[#ef007e] shrink-0 mt-0.5" />
-                  <div className="text-pink-900">
+                <div className="theme-soft-bg border theme-border rounded-xl p-3 flex items-start gap-2.5 text-xs">
+                  <ShieldCheck className="w-4 h-4 theme-text shrink-0 mt-0.5" />
+                  <div className="theme-text-dark">
                     Destinado a <strong>{paymentSettings.receiverName || 'Anfitrião do Evento'}</strong>. Ao avançar, o presente fica reservado por 24h durante o pagamento.
                   </div>
                 </div>
@@ -608,7 +608,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                 <button
                   type="submit"
                   disabled={isProcessing || !donorName.trim() || (isCustomAmount && !isAmountValid)}
-                  className="w-full py-3.5 bg-[#ef007e] text-white rounded-xl font-semibold hover:bg-[#d9006f] transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-60 shadow-pink-200 cursor-pointer text-sm"
+                  className="w-full py-3.5 theme-bg theme-bg-hover text-white rounded-xl font-semibold transition-all theme-shadow-sm flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer text-sm"
                 >
                   {isProcessing ? (
                     <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
