@@ -92,21 +92,44 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let authoritativeTitle = String(title || "Presente de Casamento");
     let authoritativePrice = Number(price);
+    let isCustomAmountGift = false;
 
     if (supabase && giftId) {
       try {
-        const { data: giftData } = await supabase.from('gifts').select('id, title, price').eq('id', giftId).maybeSingle();
+        let giftData: any = null;
+        const { data: extGift, error: extErr } = await supabase
+          .from('gifts')
+          .select('id, title, price, allow_custom_amount')
+          .eq('id', giftId)
+          .maybeSingle();
+
+        if (!extErr && extGift) {
+          giftData = extGift;
+        } else {
+          const { data: baseGift } = await supabase
+            .from('gifts')
+            .select('id, title, price')
+            .eq('id', giftId)
+            .maybeSingle();
+          giftData = baseGift;
+        }
+
         if (giftData) {
           if (giftData.title) authoritativeTitle = giftData.title;
-          if (giftData.price !== undefined && giftData.price !== null && Number(giftData.price) > 0) {
+          isCustomAmountGift = Boolean(giftData.allow_custom_amount) || Number(giftData.price) <= 0;
+          if (!isCustomAmountGift && giftData.price !== undefined && giftData.price !== null && Number(giftData.price) > 0) {
             authoritativePrice = Number(giftData.price);
           }
         }
       } catch {}
     }
 
+    authoritativePrice = roundCurrency(authoritativePrice);
     if (!Number.isFinite(authoritativePrice) || authoritativePrice <= 0) {
       return res.status(400).json({ error: "Valor do presente inválido." });
+    }
+    if (isCustomAmountGift && (authoritativePrice < 1 || authoritativePrice > 100000)) {
+      return res.status(400).json({ error: "Informe um valor entre R$ 1,00 e R$ 100.000,00." });
     }
 
     // Read fee settings from RPC if available, defaulting to passFeesToBuyer: true (0.99% Pix / 4.98% Card)

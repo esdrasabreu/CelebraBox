@@ -1115,12 +1115,21 @@ export default function PublicPage() {
                           </p>
                         )}
 
-                        <div className="flex items-center justify-between mt-auto pt-2 border-t border-slate-100">
-                          <span className="font-bold text-lg text-[#ef007e]">R$ {gift.price.toFixed(2)}</span>
+                        <div className="flex items-center justify-between mt-auto pt-2 border-t border-slate-100 gap-2">
+                          {Boolean(gift.allowCustomAmount) || Number(gift.price) <= 0 ? (
+                            <div className="flex flex-col">
+                              <span className="font-bold text-base text-[#ef007e] leading-tight">Valor livre</span>
+                              {Number(gift.price) > 0 && (
+                                <span className="text-[11px] text-slate-400">Sug.: R$ {gift.price.toFixed(2)}</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="font-bold text-lg text-[#ef007e]">R$ {gift.price.toFixed(2)}</span>
+                          )}
                           <button 
                             disabled={isDisabled}
                             onClick={() => setSelectedGift(gift)}
-                            className={`px-5 py-2.5 rounded-full text-sm font-semibold transition-all cursor-pointer ${
+                            className={`px-5 py-2.5 rounded-full text-sm font-semibold transition-all cursor-pointer shrink-0 ${
                               isReserved 
                                 ? 'bg-amber-100 text-amber-800 cursor-not-allowed border border-amber-200 shadow-none'
                                 : isSoldOut
@@ -1128,7 +1137,11 @@ export default function PublicPage() {
                                   : 'bg-pink-50 text-[#ef007e] hover:bg-[#ef007e] hover:text-white shadow-xs'
                             }`}
                           >
-                            {isReserved ? 'Reservado' : isSoldOut ? 'Esgotado' : 'Presentear'}
+                            {isReserved
+                              ? 'Reservado'
+                              : isSoldOut
+                                ? 'Esgotado'
+                                : (Boolean(gift.allowCustomAmount) || Number(gift.price) <= 0 ? 'Escolher valor' : 'Presentear')}
                           </button>
                         </div>
                       </div>

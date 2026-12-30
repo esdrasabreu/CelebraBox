@@ -30,6 +30,7 @@ export type Gift = {
   imageStoragePath?: string;
   category?: string;
   quantity?: number;
+  allowCustomAmount?: boolean;
 };
 
 export type Message = {

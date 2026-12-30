@@ -33,6 +33,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
 
   const [donorName, setDonorName] = useState('');
   const [donorMessage, setDonorMessage] = useState('');
+  const [customAmountInput, setCustomAmountInput] = useState('');
   const [selectedMethod, setSelectedMethod] = useState<PaymentChoice>('mp_pix');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -49,6 +50,18 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
     paymentSettings.pixKey.trim() !== ''
   );
 
+  const isCustomAmount = Boolean(gift && (Boolean(gift.allowCustomAmount) || Number(gift.price) <= 0));
+
+  const parseAmountInput = (raw: string): number => {
+    const cleaned = raw.trim().replace(/\s+/g, '').replace(/\./g, (match, offset, str) => {
+      // If there's a comma after this dot, treat dots as thousands separators
+      return str.includes(',') && str.lastIndexOf(',') > offset ? '' : match;
+    }).replace(',', '.');
+    const num = Number(cleaned);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    return Math.round((num + Number.EPSILON) * 100) / 100;
+  };
+
   useEffect(() => {
     if (isOpen) {
       setErrorMsg('');
@@ -58,10 +71,14 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
       setPixQrDataUrl('');
       setCopiedPix(false);
       setSelectedMethod(hasManualPix ? 'manual_pix' : 'mp_pix');
+      setCustomAmountInput(gift && Number(gift.price) > 0 ? gift.price.toFixed(2).replace('.', ',') : '');
     }
   }, [isOpen, gift?.id, hasManualPix]);
 
   if (!isOpen || !gift) return null;
+
+  const effectiveAmount = isCustomAmount ? parseAmountInput(customAmountInput) : gift.price;
+  const isAmountValid = Number.isFinite(effectiveAmount) && effectiveAmount >= 1 && effectiveAmount <= 100000;
 
   const feeOptions = {
     passFeesToBuyer: paymentSettings.passFeesToBuyer !== false,
@@ -69,9 +86,9 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
     cardFeePercent: paymentSettings.cardFeePercent ?? 4.98
   };
 
-  const mpPixBreakdown = getCheckoutBreakdown(gift.price, 'mp_pix', feeOptions);
-  const mpCardBreakdown = getCheckoutBreakdown(gift.price, 'mp_card', feeOptions);
-  const manualPixBreakdown = getCheckoutBreakdown(gift.price, 'manual_pix', feeOptions);
+  const mpPixBreakdown = getCheckoutBreakdown(effectiveAmount, 'mp_pix', feeOptions);
+  const mpCardBreakdown = getCheckoutBreakdown(effectiveAmount, 'mp_card', feeOptions);
+  const manualPixBreakdown = getCheckoutBreakdown(effectiveAmount, 'manual_pix', feeOptions);
 
   const activeBreakdown =
     selectedMethod === 'manual_pix'
@@ -102,7 +119,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
         body: JSON.stringify({
           giftId: gift.id,
           giftTitle: gift.title,
-          price: gift.price,
+          price: effectiveAmount,
           donorName: donorName.trim(),
           hostId: hostId || 'default',
           externalReference: externalRef
@@ -129,6 +146,10 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!donorName.trim() || !gift) return;
+    if (isCustomAmount && !isAmountValid) {
+      setErrorMsg('Informe um valor válido entre R$ 1,00 e R$ 100.000,00.');
+      return;
+    }
 
     setIsProcessing(true);
     setErrorMsg('');
@@ -141,7 +162,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
           pixKeyType: paymentSettings.pixKeyType || 'random',
           receiverName: paymentSettings.receiverName || 'Anfitriao',
           city: paymentSettings.city || 'BRASIL',
-          amount: gift.price,
+          amount: effectiveAmount,
           txid
         });
         const qrUrl = await QRCode.toDataURL(payload, {
@@ -166,7 +187,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
           },
           body: JSON.stringify({
             title: gift.title,
-            price: gift.price,
+            price: effectiveAmount,
             quantity: 1,
             giftId: gift.id,
             donorName: donorName.trim(),
@@ -188,9 +209,9 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
               external_reference: externalRef,
               giftTitle: gift.title,
               donorName: donorName.trim(),
-              amount: gift.price,
+              amount: effectiveAmount,
               grossAmount: data.breakdown?.grossAmount ?? activeBreakdown.grossAmount,
-              netAmount: data.breakdown?.netAmount ?? gift.price,
+              netAmount: data.breakdown?.netAmount ?? effectiveAmount,
               feeAmount: data.breakdown?.feeAmount ?? activeBreakdown.feeAmount,
               method: 'Aguardando',
               status: 'checkout_started'
@@ -213,7 +234,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
             external_reference: externalRef,
             giftTitle: gift.title,
             donorName: donorName.trim(),
-            amount: gift.price,
+            amount: effectiveAmount,
             method: selectedMethod === 'mp_card' ? 'Cartão de Crédito' : 'PIX',
             status: 'approved'
           });
@@ -293,7 +314,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
               </div>
               <h4 className="text-xl font-bold text-slate-800">Muito obrigado, {donorName}!</h4>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Seu presente <strong>{gift.title}</strong> no valor de <strong>R$ {gift.price.toFixed(2)}</strong> foi reservado. Assim que o anfitrião confirmar o recebimento do Pix no banco, ele será concluído automaticamente!
+                Seu presente <strong>{gift.title}</strong> no valor de <strong>R$ {effectiveAmount.toFixed(2)}</strong> foi reservado. Assim que o anfitrião confirmar o recebimento do Pix no banco, ele será concluído automaticamente!
               </p>
               <button
                 type="button"
@@ -306,7 +327,7 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
           ) : manualPixStep === 'qrcode' ? (
             <div className="p-6 space-y-4 overflow-y-auto flex-1 text-center">
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900">
-                <strong>Taxa Zero:</strong> 100% do valor (<strong>R$ {gift.price.toFixed(2)}</strong>) vai direto para a conta de <strong>{paymentSettings.receiverName || 'Anfitrião'}</strong>.
+                <strong>Taxa Zero:</strong> 100% do valor (<strong>R$ {effectiveAmount.toFixed(2)}</strong>) vai direto para a conta de <strong>{paymentSettings.receiverName || 'Anfitrião'}</strong>.
               </div>
 
               {pixQrDataUrl && (
@@ -375,7 +396,11 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                   <div className="flex-1 min-w-0">
                     <p className="text-[11px] text-slate-500 font-medium">Item escolhido</p>
                     <p className="text-sm font-bold text-slate-800 truncate">{gift.title}</p>
-                    <p className="text-[#ef007e] font-extrabold text-base">R$ {gift.price.toFixed(2)}</p>
+                    <p className="text-[#ef007e] font-extrabold text-base">
+                      {isCustomAmount
+                        ? (effectiveAmount > 0 ? `R$ ${effectiveAmount.toFixed(2)}` : 'Valor livre')
+                        : `R$ ${gift.price.toFixed(2)}`}
+                    </p>
                   </div>
                 </div>
 
@@ -383,6 +408,50 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
                   <div className="p-3 bg-red-50 text-red-700 text-sm rounded-xl border border-red-200 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
                     <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                {isCustomAmount && (
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Qual valor você deseja enviar? <span className="text-[#ef007e]">*</span>
+                    </label>
+                    <div className="relative">
+                      <span className="text-sm font-bold text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2">R$</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={customAmountInput}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (/^[0-9.,]*$/.test(v)) {
+                            setCustomAmountInput(v);
+                          }
+                        }}
+                        className="w-full pl-11 pr-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ef007e] text-base font-bold text-slate-800 placeholder-slate-400 bg-white"
+                        placeholder="0,00"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[25, 50, 100, 200, 500].map(preset => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setCustomAmountInput(preset.toFixed(2).replace('.', ','))}
+                          className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                            Math.abs(effectiveAmount - preset) < 0.01
+                              ? 'bg-[#ef007e] text-white border-[#ef007e]'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-pink-300'
+                          }`}
+                        >
+                          R$ {preset}
+                        </button>
+                      ))}
+                    </div>
+                    {customAmountInput.trim() !== '' && !isAmountValid && (
+                      <p className="text-[11px] text-red-600">Informe um valor entre R$ 1,00 e R$ 100.000,00.</p>
+                    )}
                   </div>
                 )}
 
@@ -538,15 +607,15 @@ export default function PaymentModal({ gift, isOpen, onClose }: PaymentModalProp
               <div className="p-4 border-t border-slate-100 bg-white shrink-0">
                 <button
                   type="submit"
-                  disabled={isProcessing || !donorName.trim()}
+                  disabled={isProcessing || !donorName.trim() || (isCustomAmount && !isAmountValid)}
                   className="w-full py-3.5 bg-[#ef007e] text-white rounded-xl font-semibold hover:bg-[#d9006f] transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-60 shadow-pink-200 cursor-pointer text-sm"
                 >
                   {isProcessing ? (
                     <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                   ) : selectedMethod === 'manual_pix' ? (
-                    <>Gerar QR Code Pix • R$ {activeBreakdown.grossAmount.toFixed(2)}</>
+                    <>Gerar QR Code Pix{activeBreakdown.grossAmount > 0 ? ` • R$ ${activeBreakdown.grossAmount.toFixed(2)}` : ''}</>
                   ) : (
-                    <>Pagar com {selectedMethod === 'mp_card' ? 'Cartão' : 'Pix'} • R$ {activeBreakdown.grossAmount.toFixed(2)}</>
+                    <>Pagar com {selectedMethod === 'mp_card' ? 'Cartão' : 'Pix'}{activeBreakdown.grossAmount > 0 ? ` • R$ ${activeBreakdown.grossAmount.toFixed(2)}` : ''}</>
                   )}
                 </button>
               </div>

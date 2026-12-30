@@ -26,7 +26,7 @@ export default function AdminDashboard() {
     gallery, addGalleryImage, updateGalleryImage, deleteGalleryImage,
     schedule, addScheduleItem, updateScheduleItem, deleteScheduleItem,
     expenses, addExpense, updateExpense, deleteExpense,
-    resolvedHostId
+    resolvedHostId, isLoading
   } = useAppContext();
   
   const [activeTab, setActiveTab] = useState<'overview' | 'rsvp' | 'gifts-catalog' | 'finance' | 'payments-config' | 'settings' | 'gallery' | 'schedule' | 'expenses'>('overview');
@@ -134,16 +134,30 @@ export default function AdminDashboard() {
     }
   }, [resolvedHostId]);
 
-  // Auto sync guests to backend store for public RSVP availability
+  // Auto sync guests to backend store for public RSVP availability (only after initial load completes)
   useEffect(() => {
-    if (resolvedHostId && guests && guests.length > 0) {
+    if (isLoading || !resolvedHostId || !guests || guests.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      let accessJwt: string | undefined;
+      if (supabase) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          accessJwt = session?.access_token;
+        } catch {}
+      }
+      if (cancelled) return;
       fetch('/api/guests/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessJwt ? { Authorization: `Bearer ${accessJwt}` } : {})
+        },
         body: JSON.stringify({ hostId: resolvedHostId, guests })
       }).catch(() => {});
-    }
-  }, [resolvedHostId, guests]);
+    })();
+    return () => { cancelled = true; };
+  }, [isLoading, resolvedHostId, guests]);
 
   // Financial calculations
   const approvedTransactions = transactions.filter(t => t.status === 'approved' || t.status === 'Concluído');
@@ -162,7 +176,7 @@ export default function AdminDashboard() {
   const [isEditingGuest, setIsEditingGuest] = useState(false);
 
   // GIFTS STATE
-  const [giftForm, setGiftForm] = useState({ id: '', title: '', description: '', price: '', imageUrl: '', imageStoragePath: '', category: '', quantity: '' });
+  const [giftForm, setGiftForm] = useState({ id: '', title: '', description: '', price: '', imageUrl: '', imageStoragePath: '', category: '', quantity: '', allowCustomAmount: false });
   const [isEditingGift, setIsEditingGift] = useState(false);
 
   // GALLERY STATE
@@ -331,30 +345,49 @@ export default function AdminDashboard() {
 
   const handleGiftSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!giftForm.title || !giftForm.price || !giftForm.imageUrl) return;
+    if (!giftForm.title || !giftForm.imageUrl) return;
+    if (!giftForm.allowCustomAmount && (!giftForm.price || parseFloat(giftForm.price) <= 0)) {
+      toast.error('Informe um valor válido para o presente ou marque a opção "Valor personalizado".');
+      return;
+    }
 
+    const parsedPrice = giftForm.price ? parseFloat(giftForm.price) : 0;
     const payload = {
       title: giftForm.title,
       description: giftForm.description,
-      price: parseFloat(giftForm.price),
+      price: Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0,
       imageUrl: giftForm.imageUrl,
       imageStoragePath: giftForm.imageStoragePath || undefined,
       category: giftForm.category || undefined,
-      quantity: giftForm.quantity ? parseInt(giftForm.quantity) : undefined
+      quantity: giftForm.quantity ? parseInt(giftForm.quantity) : undefined,
+      allowCustomAmount: Boolean(giftForm.allowCustomAmount)
     };
 
     if (isEditingGift) {
       updateGift(giftForm.id, payload);
+      toast.success('Presente atualizado!');
     } else {
       addGift(payload);
+      toast.success('Presente adicionado à lista!');
     }
     
-    setGiftForm({ id: '', title: '', description: '', price: '', imageUrl: '', imageStoragePath: '', category: '', quantity: '' });
+    setGiftForm({ id: '', title: '', description: '', price: '', imageUrl: '', imageStoragePath: '', category: '', quantity: '', allowCustomAmount: false });
     setIsEditingGift(false);
   };
 
   const handleEditGift = (g: GiftType) => {
-    setGiftForm({ id: g.id, title: g.title, description: g.description, price: g.price.toString(), imageUrl: g.imageUrl, imageStoragePath: g.imageStoragePath || '', category: g.category || '', quantity: g.quantity?.toString() || '' });
+    const isCustom = Boolean(g.allowCustomAmount) || Number(g.price) <= 0;
+    setGiftForm({
+      id: g.id,
+      title: g.title,
+      description: g.description,
+      price: g.price > 0 ? g.price.toString() : '',
+      imageUrl: g.imageUrl,
+      imageStoragePath: g.imageStoragePath || '',
+      category: g.category || '',
+      quantity: g.quantity?.toString() || '',
+      allowCustomAmount: isCustom
+    });
     setIsEditingGift(true);
   };
 
@@ -1189,8 +1222,37 @@ export default function AdminDashboard() {
                   <input required type="text" value={giftForm.title} onChange={e => setGiftForm({...giftForm, title: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none text-sm" placeholder="Ex: Cota da Lua de Mel" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Valor Sugerido (R$)</label>
-                  <input required type="number" step="0.01" min="0" value={giftForm.price} onChange={e => setGiftForm({...giftForm, price: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none text-sm" placeholder="150.00" />
+                  <label className="block text-xs font-medium text-slate-500 mb-1">
+                    {giftForm.allowCustomAmount ? 'Valor Sugerido (Opcional)' : 'Valor do Presente (R$)'}
+                  </label>
+                  <input
+                    required={!giftForm.allowCustomAmount}
+                    type="number"
+                    step="0.01"
+                    min={giftForm.allowCustomAmount ? '0' : '0.01'}
+                    value={giftForm.price}
+                    onChange={e => setGiftForm({...giftForm, price: e.target.value})}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none text-sm"
+                    placeholder={giftForm.allowCustomAmount ? 'Deixe vazio para valor livre' : '150.00'}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="flex items-start gap-3 p-3.5 bg-pink-50/60 border border-pink-200/80 rounded-xl cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={giftForm.allowCustomAmount}
+                      onChange={e => setGiftForm({ ...giftForm, allowCustomAmount: e.target.checked })}
+                      className="mt-0.5 w-4 h-4 accent-[#ef007e] rounded cursor-pointer"
+                    />
+                    <div className="text-xs">
+                      <span className="font-semibold text-slate-800 block">
+                        Valor personalizado (o convidado escolhe quanto quer dar)
+                      </span>
+                      <span className="text-slate-600 mt-0.5 block">
+                        Ideal para Pix livre ou contribuições abertas. O convidado define o valor na hora de presentear e pode pagar via Pix Direto, Pix Mercado Pago ou Cartão de Crédito.
+                      </span>
+                    </div>
+                  </label>
                 </div>
                 <div className="md:col-span-2">
                   <label className="block text-xs font-medium text-slate-500 mb-1">Descrição</label>
@@ -1201,13 +1263,15 @@ export default function AdminDashboard() {
                   <input type="text" value={giftForm.category} onChange={e => setGiftForm({...giftForm, category: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none text-sm" placeholder="Ex: Viagem, Casa" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Quantidade (Opcional)</label>
-                  <input type="number" min="1" value={giftForm.quantity} onChange={e => setGiftForm({...giftForm, quantity: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none text-sm" placeholder="Ex: 5" />
+                  <label className="block text-xs font-medium text-slate-500 mb-1">
+                    Quantidade (Opcional{giftForm.allowCustomAmount ? ' — deixe vazio para ilimitado' : ''})
+                  </label>
+                  <input type="number" min="1" value={giftForm.quantity} onChange={e => setGiftForm({...giftForm, quantity: e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none text-sm" placeholder={giftForm.allowCustomAmount ? 'Ilimitado' : 'Ex: 5'} />
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 {isEditingGift && (
-                  <button type="button" onClick={() => { setIsEditingGift(false); setGiftForm({ id: '', title: '', description: '', price: '', imageUrl: '', imageStoragePath: '', category: '', quantity: '' }) }} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-300">Cancelar</button>
+                  <button type="button" onClick={() => { setIsEditingGift(false); setGiftForm({ id: '', title: '', description: '', price: '', imageUrl: '', imageStoragePath: '', category: '', quantity: '', allowCustomAmount: false }) }} className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-300">Cancelar</button>
                 )}
                 <button type="submit" className="px-6 py-2 bg-[#ef007e] text-white rounded-lg text-sm font-medium hover:bg-[#d9006f] shadow-sm">
                   {isEditingGift ? 'Salvar Alterações' : 'Criar Presente'}
@@ -1237,7 +1301,11 @@ export default function AdminDashboard() {
                     </h4>
                     <p className="text-sm text-slate-500 truncate mb-2">{g.description}</p>
                     <div className="mt-auto flex items-center justify-between pt-2 border-t border-slate-100">
-                      <span className="font-bold text-slate-700">R$ {g.price.toFixed(2)}</span>
+                      <span className="font-bold text-slate-700">
+                        {Boolean(g.allowCustomAmount) || Number(g.price) <= 0
+                          ? (Number(g.price) > 0 ? `Valor livre (sug. R$ ${g.price.toFixed(2)})` : 'Valor livre')
+                          : `R$ ${g.price.toFixed(2)}`}
+                      </span>
                       <div className="flex gap-2">
                         <button onClick={() => handleEditGift(g)} className="p-1.5 text-slate-500 hover:text-[#ef007e] hover:bg-pink-50 rounded"><Edit className="w-4 h-4" /></button>
                         <button onClick={() => deleteGift(g.id)} className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>

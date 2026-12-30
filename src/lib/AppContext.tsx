@@ -175,7 +175,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
   const [isNotFound, setIsNotFound] = useState(false);
   const [resolvedHostId, setResolvedHostId] = useState<string>(hostId);
 
-  // Try to load from localStorage, fallback to initial data
+  const isDemoHost = hostId === 'default';
+  const [hasLoadedData, setHasLoadedData] = useState(isDemoHost);
+
+  const emptyEventDetails: EventDetails = {
+    eventType: 'casamento',
+    title: '',
+    date: '',
+    location: { name: '', address: '', city: '', state: '', mapsLink: '' },
+    story: '',
+    coverImage: '',
+    coverMediaType: 'image',
+    coverVideoUrl: '',
+    themeColor: '#ef007e',
+    slug: ''
+  };
+
+  const emptyPaymentSettings: PaymentSettings = {
+    pixKeyType: 'email',
+    pixKey: '',
+    receiverName: '',
+    city: '',
+    gatewayProvider: 'mercadopago',
+    gatewayPublicKey: '',
+    gatewayAccessToken: '',
+    gatewayEnvironment: 'production',
+    gatewayWebhookUrl: '',
+    passFeesToBuyer: true,
+    pixFeePercent: 0.99,
+    cardFeePercent: 4.98,
+    enableManualPix: false
+  };
+
+  const isLegacyDemoGuest = (g: Guest): boolean =>
+    !g.confirmationCode &&
+    ((g.id === '1' && g.name === 'Tia Maria da Silva') ||
+      (g.id === '2' && g.name === 'Carlos Amigo'));
+
+  const sanitizeGuestsForHost = (list: Guest[]): Guest[] =>
+    isDemoHost ? list : list.filter(g => !isLegacyDemoGuest(g));
+
+  // Try to load from localStorage, fallback to initial data ONLY for demo host ('default')
   const loadState = <T,>(key: string, fallback: T): T => {
     try {
       const saved = localStorage.getItem(`wedding_tech_${hostId}_${key}`);
@@ -186,24 +226,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
   };
 
   const [eventDetails, setEventDetailsState] = useState<EventDetails>(() => {
-    const loaded = loadState<EventDetails>('event', initialEventDetails);
+    const loaded = loadState<EventDetails>('event', isDemoHost ? initialEventDetails : emptyEventDetails);
     return { ...loaded, story: cleanStoryText(loaded.story || '') };
   });
-  const [gifts, setGifts] = useState<Gift[]>(() => loadState('gifts', initialGifts));
-  const [messages, setMessages] = useState<Message[]>(() => loadState('messages', initialMessages));
-  const [guests, setGuests] = useState<Guest[]>(() => loadState('guests', initialGuests));
-  const [transactions, setTransactions] = useState<Transaction[]>(() => loadState('transactions', hostId === 'default' ? initialTransactions : []));
+  const [gifts, setGifts] = useState<Gift[]>(() => loadState('gifts', isDemoHost ? initialGifts : []));
+  const [messages, setMessages] = useState<Message[]>(() => loadState('messages', isDemoHost ? initialMessages : []));
+  const [guests, setGuests] = useState<Guest[]>(() =>
+    sanitizeGuestsForHost(loadState('guests', isDemoHost ? initialGuests : []))
+  );
+  const [transactions, setTransactions] = useState<Transaction[]>(() => loadState('transactions', isDemoHost ? initialTransactions : []));
   const [reservations, setReservations] = useState<any[]>([]);
-  const [paymentSettings, setPaymentSettingsState] = useState<PaymentSettings>(() => loadState('payment_settings', initialPaymentSettings));
-  const [gallery, setGallery] = useState<GalleryImage[]>(() => loadState('gallery', initialGallery));
-  const [schedule, setSchedule] = useState<ScheduleItem[]>(() => loadState('schedule', initialSchedule));
-  const [expenses, setExpenses] = useState<ExpenseItem[]>(() => loadState('expenses', initialExpenses));
+  const [paymentSettings, setPaymentSettingsState] = useState<PaymentSettings>(() => loadState('payment_settings', isDemoHost ? initialPaymentSettings : emptyPaymentSettings));
+  const [gallery, setGallery] = useState<GalleryImage[]>(() => loadState('gallery', isDemoHost ? initialGallery : []));
+  const [schedule, setSchedule] = useState<ScheduleItem[]>(() => loadState('schedule', isDemoHost ? initialSchedule : []));
+  const [expenses, setExpenses] = useState<ExpenseItem[]>(() => loadState('expenses', isDemoHost ? initialExpenses : []));
 
   
   // Load from Supabase on mount if available
   useEffect(() => {
     const fetchData = async () => {
       if (!supabase || hostId === 'default') {
+        setHasLoadedData(true);
         setIsLoading(false);
         return;
       }
@@ -346,10 +389,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
           id: g.id,
           title: g.title,
           description: g.description,
-          price: g.price,
+          price: Number(g.price),
           imageUrl: g.image_url,
           category: g.category,
-          quantity: g.quantity
+          quantity: g.quantity,
+          allowCustomAmount: Boolean((g as any).allow_custom_amount) || Number(g.price) <= 0
         })) : []);
         
         setMessages(messagesData && messagesData.length > 0 ? messagesData.map(m => ({
@@ -366,19 +410,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
           confirmationCode: g.confirmation_code
         })) : [];
 
-        // If Supabase returned empty (e.g. Due to RLS for public visitors), try /api/guests
-        if (loadedGuests.length === 0) {
+        // For authenticated hosts, Supabase is authoritative (even when empty — prevents resurrecting stale/demo cache)
+        // For unauthenticated public visitors, RLS may block direct reads, so fall back to /api/guests.
+        if (!isAuthenticatedHost && loadedGuests.length === 0) {
           try {
             const guestsRes = await fetch(`/api/guests?hostId=${actualHostId}`);
             if (guestsRes.ok) {
               const apiGuests = await guestsRes.json();
               if (Array.isArray(apiGuests) && apiGuests.length > 0) {
-                loadedGuests = apiGuests.map((g: any) => ({
+                loadedGuests = sanitizeGuestsForHost(apiGuests.map((g: any) => ({
                   id: g.id,
                   name: g.name,
                   status: g.status as any,
                   confirmationCode: g.confirmationCode || g.confirmation_code
-                }));
+                })));
               }
             }
           } catch (gErr) {
@@ -386,25 +431,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
           }
         }
 
-        // Retain cached guests from localStorage if API and DB had none
-        if (loadedGuests.length === 0) {
-          const cachedGuests = loadState<Guest[]>('guests', []);
-          if (cachedGuests && cachedGuests.length > 0) {
+        // Retain non-demo cached guests from localStorage only for unauthenticated fallback if DB & API returned none
+        if (!isAuthenticatedHost && loadedGuests.length === 0) {
+          const cachedGuests = sanitizeGuestsForHost(loadState<Guest[]>('guests', []));
+          if (cachedGuests.length > 0) {
             loadedGuests = cachedGuests;
           }
         }
 
+        loadedGuests = sanitizeGuestsForHost(loadedGuests);
         setGuests(loadedGuests);
-        if (loadedGuests.length > 0 && isAuthenticatedHost) {
-          // Sync with server store in background for public page availability across accounts
-          fetch('/api/guests/sync', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(sessionJwt ? { Authorization: `Bearer ${sessionJwt}` } : {})
-            },
-            body: JSON.stringify({ hostId: actualHostId, guests: loadedGuests })
-          }).catch(() => {});
+        if (isAuthenticatedHost) {
+          try {
+            localStorage.setItem(`wedding_tech_${actualHostId}_guests`, JSON.stringify(loadedGuests));
+          } catch {}
+          if (loadedGuests.length > 0) {
+            // Sync with server store in background for public page availability across accounts
+            fetch('/api/guests/sync', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(sessionJwt ? { Authorization: `Bearer ${sessionJwt}` } : {})
+              },
+              body: JSON.stringify({ hostId: actualHostId, guests: loadedGuests })
+            }).catch(() => {});
+          }
         }
         
         let txList: Transaction[] = txData && txData.length > 0 ? txData.map(t => ({
@@ -489,6 +540,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
       } catch (err) {
         console.warn("Error fetching from Supabase", err);
       } finally {
+        setHasLoadedData(true);
         setIsLoading(false);
       }
     };
@@ -496,16 +548,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
     fetchData();
   }, [hostId]);
 
-  // Save to localStorage whenever state changes
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_event`, JSON.stringify(eventDetails)), [hostId, eventDetails]);
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_payment_settings`, JSON.stringify(paymentSettings)), [hostId, paymentSettings]);
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_gifts`, JSON.stringify(gifts)), [hostId, gifts]);
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_messages`, JSON.stringify(messages)), [hostId, messages]);
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_guests`, JSON.stringify(guests)), [hostId, guests]);
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_transactions`, JSON.stringify(transactions)), [hostId, transactions]);
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_gallery`, JSON.stringify(gallery)), [hostId, gallery]);
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_schedule`, JSON.stringify(schedule)), [hostId, schedule]);
-  useEffect(() => localStorage.setItem(`wedding_tech_${hostId}_expenses`, JSON.stringify(expenses)), [hostId, expenses]);
+  // Save to localStorage whenever state changes (only after initial load completes to prevent seeding demo data)
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_event`, JSON.stringify(eventDetails)); }, [hostId, eventDetails, hasLoadedData]);
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_payment_settings`, JSON.stringify(paymentSettings)); }, [hostId, paymentSettings, hasLoadedData]);
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_gifts`, JSON.stringify(gifts)); }, [hostId, gifts, hasLoadedData]);
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_messages`, JSON.stringify(messages)); }, [hostId, messages, hasLoadedData]);
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_guests`, JSON.stringify(guests)); }, [hostId, guests, hasLoadedData]);
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_transactions`, JSON.stringify(transactions)); }, [hostId, transactions, hasLoadedData]);
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_gallery`, JSON.stringify(gallery)); }, [hostId, gallery, hasLoadedData]);
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_schedule`, JSON.stringify(schedule)); }, [hostId, schedule, hasLoadedData]);
+  useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_expenses`, JSON.stringify(expenses)); }, [hostId, expenses, hasLoadedData]);
 
   const setEventDetails = async (details: EventDetails) => {
     const sanitizedDetails: EventDetails = {
@@ -622,37 +674,74 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
 
   const addGift = async (gift: Omit<Gift, 'id'>) => {
     const tempId = Math.random().toString(36).substr(2, 9);
-    const newGift = { ...gift, id: tempId };
+    const isCustom = Boolean(gift.allowCustomAmount) || Number(gift.price) <= 0;
+    const normalizedPrice = Number.isFinite(Number(gift.price)) && Number(gift.price) > 0 ? Number(gift.price) : 0;
+    const newGift: Gift = { ...gift, price: normalizedPrice, allowCustomAmount: isCustom, id: tempId };
     setGifts(prev => [...prev, newGift]);
     
     if (supabase && resolvedHostId !== 'default') {
-      const { data } = await supabase.from('gifts').insert([{
+      const baseRow = {
         host_id: resolvedHostId,
         title: gift.title,
         description: gift.description,
-        price: gift.price,
+        price: normalizedPrice,
         image_url: gift.imageUrl,
         category: gift.category,
-        quantity: gift.quantity
-      }]).select().single();
-      
-      if (data) {
+        quantity: gift.quantity ?? null
+      };
+
+      const { data, error } = await supabase
+        .from('gifts')
+        .insert([{ ...baseRow, allow_custom_amount: isCustom }])
+        .select()
+        .single();
+
+      if (!error && data) {
         setGifts(prev => prev.map(g => g.id === tempId ? { ...g, id: data.id } : g));
+      } else if (error) {
+        // Fallback when migration 004_custom_amount_gifts.sql hasn't been executed yet:
+        // persist price: 0 so custom-amount gifts still behave as open-value for all visitors.
+        const fallbackPrice = isCustom ? 0 : normalizedPrice;
+        const { data: fallbackData } = await supabase
+          .from('gifts')
+          .insert([{ ...baseRow, price: fallbackPrice }])
+          .select()
+          .single();
+        if (fallbackData) {
+          setGifts(prev => prev.map(g => g.id === tempId ? { ...g, id: fallbackData.id, price: fallbackPrice } : g));
+        }
       }
     }
   };
   
   const updateGift = async (id: string, updatedGift: Omit<Gift, 'id'>) => {
-    setGifts(prev => prev.map(g => g.id === id ? { ...updatedGift, id } : g));
+    const isCustom = Boolean(updatedGift.allowCustomAmount) || Number(updatedGift.price) <= 0;
+    const normalizedPrice = Number.isFinite(Number(updatedGift.price)) && Number(updatedGift.price) > 0 ? Number(updatedGift.price) : 0;
+    setGifts(prev => prev.map(g => g.id === id ? { ...updatedGift, price: normalizedPrice, allowCustomAmount: isCustom, id } : g));
     if (supabase && resolvedHostId !== 'default' && id.length > 10) {
-      await supabase.from('gifts').update({
+      const baseRow = {
         title: updatedGift.title,
         description: updatedGift.description,
-        price: updatedGift.price,
+        price: normalizedPrice,
         image_url: updatedGift.imageUrl,
         category: updatedGift.category,
-        quantity: updatedGift.quantity
-      }).eq('id', id);
+        quantity: updatedGift.quantity ?? null
+      };
+      const { error } = await supabase
+        .from('gifts')
+        .update({ ...baseRow, allow_custom_amount: isCustom })
+        .eq('id', id);
+
+      if (error) {
+        const fallbackPrice = isCustom ? 0 : normalizedPrice;
+        await supabase
+          .from('gifts')
+          .update({ ...baseRow, price: fallbackPrice })
+          .eq('id', id);
+        if (isCustom && fallbackPrice !== normalizedPrice) {
+          setGifts(prev => prev.map(g => g.id === id ? { ...g, price: fallbackPrice } : g));
+        }
+      }
     }
   };
   

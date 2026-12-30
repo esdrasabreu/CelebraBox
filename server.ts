@@ -291,19 +291,33 @@ async function startServer() {
 
       let authoritativeTitle = String(title || "Presente de Casamento");
       let authoritativePrice = Number(price);
+      let isCustomAmountGift = false;
 
       // Check current gift stock and authoritative price if Supabase is connected
       if (supabase && giftId) {
         try {
-          const { data: giftData } = await supabase
+          let giftData: any = null;
+          const { data: extGift, error: extErr } = await supabase
             .from('gifts')
-            .select('id, quantity, title, price')
+            .select('id, quantity, title, price, allow_custom_amount')
             .eq('id', giftId)
             .maybeSingle();
 
+          if (!extErr && extGift) {
+            giftData = extGift;
+          } else {
+            const { data: baseGift } = await supabase
+              .from('gifts')
+              .select('id, quantity, title, price')
+              .eq('id', giftId)
+              .maybeSingle();
+            giftData = baseGift;
+          }
+
           if (giftData) {
             if (giftData.title) authoritativeTitle = giftData.title;
-            if (giftData.price !== undefined && giftData.price !== null && Number(giftData.price) > 0) {
+            isCustomAmountGift = Boolean(giftData.allow_custom_amount) || Number(giftData.price) <= 0;
+            if (!isCustomAmountGift && giftData.price !== undefined && giftData.price !== null && Number(giftData.price) > 0) {
               authoritativePrice = Number(giftData.price);
             }
 
@@ -323,8 +337,12 @@ async function startServer() {
         }
       }
 
+      authoritativePrice = roundCurrency(authoritativePrice);
       if (!Number.isFinite(authoritativePrice) || authoritativePrice <= 0) {
         return res.status(400).json({ error: "Valor do presente inválido." });
+      }
+      if (isCustomAmountGift && (authoritativePrice < 1 || authoritativePrice > 100000)) {
+        return res.status(400).json({ error: "Informe um valor entre R$ 1,00 e R$ 100.000,00." });
       }
 
       // Compute fee pass-through based on host settings and selected payment method
@@ -460,18 +478,32 @@ async function startServer() {
 
       let authoritativeTitle = String(giftTitle || 'Presente');
       let authoritativePrice = Number(price);
+      let isCustomAmountGift = false;
 
       if (supabase && giftId) {
         try {
-          const { data: giftData } = await supabase
+          let giftData: any = null;
+          const { data: extGift, error: extErr } = await supabase
             .from('gifts')
-            .select('id, quantity, title, price')
+            .select('id, quantity, title, price, allow_custom_amount')
             .eq('id', giftId)
             .maybeSingle();
 
+          if (!extErr && extGift) {
+            giftData = extGift;
+          } else {
+            const { data: baseGift } = await supabase
+              .from('gifts')
+              .select('id, quantity, title, price')
+              .eq('id', giftId)
+              .maybeSingle();
+            giftData = baseGift;
+          }
+
           if (giftData) {
             if (giftData.title) authoritativeTitle = giftData.title;
-            if (giftData.price !== undefined && giftData.price !== null && Number(giftData.price) > 0) {
+            isCustomAmountGift = Boolean(giftData.allow_custom_amount) || Number(giftData.price) <= 0;
+            if (!isCustomAmountGift && giftData.price !== undefined && giftData.price !== null && Number(giftData.price) > 0) {
               authoritativePrice = Number(giftData.price);
             }
             if (giftData.quantity !== undefined && giftData.quantity !== null) {
@@ -486,8 +518,12 @@ async function startServer() {
         }
       }
 
+      authoritativePrice = roundCurrency(authoritativePrice);
       if (!Number.isFinite(authoritativePrice) || authoritativePrice <= 0) {
         return res.status(400).json({ error: "Valor do presente inválido." });
+      }
+      if (isCustomAmountGift && (authoritativePrice < 1 || authoritativePrice > 100000)) {
+        return res.status(400).json({ error: "Informe um valor entre R$ 1,00 e R$ 100.000,00." });
       }
 
       const extRef = externalReference || `${hostId}:${giftId || 'gift'}:manual_${Date.now()}`;
