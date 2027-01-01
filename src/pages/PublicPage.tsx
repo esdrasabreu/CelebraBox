@@ -493,9 +493,6 @@ export default function PublicPage() {
         </div>
         
         <div className="relative z-10 text-center px-4 max-w-4xl mx-auto">
-          <p className="theme-text-light uppercase tracking-[0.35em] mb-4 text-xs md:text-sm font-semibold drop-shadow-md">
-            Você está convidado
-          </p>
           <h1
             className="text-5xl md:text-7xl lg:text-8xl font-serif text-white mb-6 drop-shadow-2xl tracking-wide leading-tight"
             style={sectionFontStyles.title}
@@ -581,8 +578,8 @@ export default function PublicPage() {
                 Galeria de Fotos
               </h2>
               <div className="h-1 w-16 theme-bg mx-auto mb-4 rounded-full" />
-              <p className="text-slate-600 max-w-lg mx-auto text-sm md:text-base">
-                Momentos especiais registrados para celebrar com quem amamos.
+              <p className="text-slate-600 max-w-lg mx-auto text-sm md:text-base whitespace-pre-line">
+                {cleanStoryText(eventDetails.gallerySubtitle || '') || 'Momentos especiais registrados para celebrar com quem amamos.'}
               </p>
             </div>
             
@@ -1087,8 +1084,8 @@ export default function PublicPage() {
               Lista de Presentes
             </h2>
             <div className="h-1 w-16 theme-bg mx-auto mb-4 rounded-full" />
-            <p className="text-slate-600 max-w-2xl mx-auto font-light">
-              A sua presença é o {isWedding ? 'nosso' : 'meu'} maior presente! Mas se desejar presentear, criamos esta lista com muito carinho.
+            <p className="text-slate-600 max-w-2xl mx-auto font-light whitespace-pre-line">
+              {cleanStoryText(eventDetails.giftsSubtitle || '') || `A sua presença é o ${isWedding ? 'nosso' : 'meu'} maior presente! Mas se desejar presentear, criamos esta lista com muito carinho.`}
             </p>
           </div>
 

@@ -6,7 +6,7 @@ import { cleanStoryText } from './textUtils';
 
 type AppContextType = {
   eventDetails: EventDetails;
-  setEventDetails: (details: EventDetails) => Promise<{ sectionFontsColumnMissing?: boolean } | void>;
+  setEventDetails: (details: EventDetails) => Promise<{ sectionFontsColumnMissing?: boolean; sectionTextsColumnMissing?: boolean } | void>;
   
   paymentSettings: PaymentSettings;
   setPaymentSettings: (settings: PaymentSettings) => Promise<void>;
@@ -189,6 +189,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
     coverVideoUrl: '',
     themeColor: '#ef007e',
     sectionFonts: {},
+    gallerySubtitle: '',
+    giftsSubtitle: '',
     slug: ''
   };
 
@@ -314,6 +316,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
           const resolvedSectionFonts = dbHasSectionFontsColumn
             ? ((eventData as any).section_fonts && typeof (eventData as any).section_fonts === 'object' ? (eventData as any).section_fonts : {})
             : (cachedEvent.sectionFonts || {});
+          const dbHasGallerySubtitle = Object.prototype.hasOwnProperty.call(eventData, 'gallery_subtitle');
+          const dbHasGiftsSubtitle = Object.prototype.hasOwnProperty.call(eventData, 'gifts_subtitle');
           setEventDetailsState({
             eventType: eventData.event_type,
             title: eventData.title,
@@ -331,11 +335,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
             coverVideoUrl: eventData.cover_video_url || '',
             themeColor: eventData.theme_color || '#ef007e',
             sectionFonts: resolvedSectionFonts,
+            gallerySubtitle: dbHasGallerySubtitle ? ((eventData as any).gallery_subtitle || '') : (cachedEvent.gallerySubtitle || ''),
+            giftsSubtitle: dbHasGiftsSubtitle ? ((eventData as any).gifts_subtitle || '') : (cachedEvent.giftsSubtitle || ''),
             slug: eventData.slug || ''
           });
         } else {
           setEventDetailsState({
-            eventType: 'casamento', title: '', date: '', story: '', coverImage: '', coverMediaType: 'image', coverVideoUrl: '', themeColor: '#ef007e', sectionFonts: {}, slug: '',
+            eventType: 'casamento', title: '', date: '', story: '', coverImage: '', coverMediaType: 'image', coverVideoUrl: '', themeColor: '#ef007e', sectionFonts: {}, gallerySubtitle: '', giftsSubtitle: '', slug: '',
             location: { name: '', address: '', city: '', state: '', mapsLink: '' }
           });
         }
@@ -566,10 +572,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
   useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_schedule`, JSON.stringify(schedule)); }, [hostId, schedule, hasLoadedData]);
   useEffect(() => { if (hasLoadedData) localStorage.setItem(`wedding_tech_${hostId}_expenses`, JSON.stringify(expenses)); }, [hostId, expenses, hasLoadedData]);
 
-  const setEventDetails = async (details: EventDetails): Promise<{ sectionFontsColumnMissing?: boolean } | void> => {
+  const setEventDetails = async (details: EventDetails): Promise<{ sectionFontsColumnMissing?: boolean; sectionTextsColumnMissing?: boolean } | void> => {
     const sanitizedDetails: EventDetails = {
       ...details,
       story: cleanStoryText(details.story || ''),
+      gallerySubtitle: details.gallerySubtitle !== undefined ? cleanStoryText(details.gallerySubtitle) : '',
+      giftsSubtitle: details.giftsSubtitle !== undefined ? cleanStoryText(details.giftsSubtitle) : '',
       sectionFonts: details.sectionFonts || {}
     };
     setEventDetailsState(sanitizedDetails);
@@ -596,6 +604,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
         throw new Error(error.message || JSON.stringify(error));
       }
 
+      let sectionFontsColumnMissing = false;
+      let sectionTextsColumnMissing = false;
+
       // Persist per-section font settings (requires migration 005_theme_and_fonts.sql)
       const hasCustomFonts = Boolean(sanitizedDetails.sectionFonts && Object.keys(sanitizedDetails.sectionFonts).length > 0);
       const { error: fontsError } = await supabase
@@ -605,8 +616,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode, hostId?: string 
       if (fontsError) {
         console.warn("Update section_fonts failed (run 005_theme_and_fonts.sql):", fontsError);
         if (hasCustomFonts) {
-          return { sectionFontsColumnMissing: true };
+          sectionFontsColumnMissing = true;
         }
+      }
+
+      // Persist editable section subtitles (requires migration 006_section_texts.sql)
+      const hasCustomTexts = Boolean((sanitizedDetails.gallerySubtitle || '').trim() || (sanitizedDetails.giftsSubtitle || '').trim());
+      const { error: textsError } = await supabase
+        .from('event_details')
+        .update({
+          gallery_subtitle: sanitizedDetails.gallerySubtitle || '',
+          gifts_subtitle: sanitizedDetails.giftsSubtitle || ''
+        })
+        .eq('host_id', resolvedHostId);
+      if (textsError) {
+        console.warn("Update section subtitles failed (run 006_section_texts.sql):", textsError);
+        if (hasCustomTexts) {
+          sectionTextsColumnMissing = true;
+        }
+      }
+
+      if (sectionFontsColumnMissing || sectionTextsColumnMissing) {
+        return { sectionFontsColumnMissing, sectionTextsColumnMissing };
       }
     }
   };

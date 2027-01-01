@@ -220,6 +220,8 @@ export default function AdminDashboard() {
     coverImage: eventDetails.coverImage,
     themeColor: eventDetails.themeColor || DEFAULT_THEME_COLOR,
     sectionFonts: (eventDetails.sectionFonts || {}) as SectionFonts,
+    gallerySubtitle: cleanStoryText(eventDetails.gallerySubtitle || ''),
+    giftsSubtitle: cleanStoryText(eventDetails.giftsSubtitle || ''),
   });
 
   // PAYMENT SETTINGS STATE
@@ -256,6 +258,8 @@ export default function AdminDashboard() {
       coverImage: eventDetails.coverImage,
       themeColor: eventDetails.themeColor || DEFAULT_THEME_COLOR,
       sectionFonts: (eventDetails.sectionFonts || {}) as SectionFonts,
+      gallerySubtitle: cleanStoryText(eventDetails.gallerySubtitle || ''),
+      giftsSubtitle: cleanStoryText(eventDetails.giftsSubtitle || ''),
     });
   }, [eventDetails]);
 
@@ -574,11 +578,16 @@ export default function AdminDashboard() {
       coverImage: settingsForm.coverImage,
       themeColor: settingsForm.themeColor || DEFAULT_THEME_COLOR,
       sectionFonts: settingsForm.sectionFonts || {},
+      gallerySubtitle: cleanStoryText(settingsForm.gallerySubtitle || ''),
+      giftsSubtitle: cleanStoryText(settingsForm.giftsSubtitle || ''),
     };
     try { 
       const result = await setEventDetails(updatedDetails); 
-      if (result && result.sectionFontsColumnMissing) {
-        toast.warning('Tema e dados salvos! Para salvar as fontes no banco para todos os visitantes, execute supabase/migrations/005_theme_and_fonts.sql no SQL Editor do Supabase.');
+      if (result && (result.sectionFontsColumnMissing || result.sectionTextsColumnMissing)) {
+        const missingMigrations: string[] = [];
+        if (result.sectionFontsColumnMissing) missingMigrations.push('005_theme_and_fonts.sql');
+        if (result.sectionTextsColumnMissing) missingMigrations.push('006_section_texts.sql');
+        toast.warning(`Configurações salvas localmente! Para salvar no banco para todos os visitantes, execute no SQL Editor do Supabase: ${missingMigrations.join(' e ')}.`);
       } else {
         toast.success('Configurações salvas com sucesso!'); 
       }
@@ -907,7 +916,16 @@ export default function AdminDashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-2xl font-bold text-slate-800">Galeria de Fotos</h2>
-                <p className="text-slate-500 text-sm">Gerencie as fotos exibidas na página pública do evento.</p>
+                <p className="text-slate-500 text-sm">
+                  Gerencie as fotos exibidas na página pública do evento.{' '}
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab('settings'); setSettingsStep(3); }}
+                    className="text-[#ef007e] hover:underline font-medium cursor-pointer"
+                  >
+                    Editar texto acima da galeria
+                  </button>
+                </p>
               </div>
 
               {/* Supabase Egress Protection & Batch Optimize Action */}
@@ -1208,7 +1226,16 @@ export default function AdminDashboard() {
           <div className="space-y-6 max-w-5xl mx-auto">
             <div>
               <h2 className="text-2xl font-bold text-slate-800">Catálogo de Presentes</h2>
-              <p className="text-slate-500 text-sm">Gerencie os presentes virtuais exibidos na página pública.</p>
+              <p className="text-slate-500 text-sm">
+                Gerencie os presentes virtuais exibidos na página pública.{' '}
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('settings'); setSettingsStep(3); }}
+                  className="text-[#ef007e] hover:underline font-medium cursor-pointer"
+                >
+                  Editar texto acima dos presentes
+                </button>
+              </p>
             </div>
 
             <form onSubmit={handleGiftSubmit} className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
@@ -2199,6 +2226,42 @@ export default function AdminDashboard() {
                       <p className="text-[11px] text-slate-400 mt-1">
                         Acentos e cedilhas são ajustados e formatados automaticamente para exibição perfeita.
                       </p>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                          Texto acima da Galeria de Fotos
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={settingsForm.gallerySubtitle}
+                          onChange={e => setSettingsForm({ ...settingsForm, gallerySubtitle: e.target.value })}
+                          onBlur={e => setSettingsForm({ ...settingsForm, gallerySubtitle: cleanStoryText(e.target.value) })}
+                          className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none resize-y text-sm"
+                          placeholder="Momentos especiais registrados para celebrar com quem amamos."
+                        />
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Se deixar em branco, o texto padrão será exibido.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                          Texto acima da Lista de Presentes
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={settingsForm.giftsSubtitle}
+                          onChange={e => setSettingsForm({ ...settingsForm, giftsSubtitle: e.target.value })}
+                          onBlur={e => setSettingsForm({ ...settingsForm, giftsSubtitle: cleanStoryText(e.target.value) })}
+                          className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#ef007e] focus:outline-none resize-y text-sm"
+                          placeholder={`A sua presença é o ${settingsForm.eventType === 'casamento' ? 'nosso' : 'meu'} maior presente! Mas se desejar presentear, criamos esta lista com muito carinho.`}
+                        />
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Se deixar em branco, o texto padrão será exibido.
+                        </p>
+                      </div>
                     </div>
 
                     {/* Theme Color Palette */}

@@ -148,5 +148,7 @@ export type EventDetails = {
   coverPosterStoragePath?: string;
   themeColor: string;
   sectionFonts?: SectionFonts;
+  gallerySubtitle?: string;
+  giftsSubtitle?: string;
   slug?: string;
 };
